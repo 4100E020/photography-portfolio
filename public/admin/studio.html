@@ -1,1 +1,293 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>FRAME 視覺工作室</title><link rel="icon" href="../assets/favicon.svg"><link rel="stylesheet" href="./studio.css"></head><body><header class="studio-header"><a class="studio-brand" href="../">FRAME<span> / 視覺工作室</span></a><div class="save-state"><span id="save-dot"></span><span id="save-status" role="status">載入作品中…</span></div><div class="header-actions"><button id="undo" title="復原 Ctrl/⌘ Z" disabled>↶ <span>復原</span></button><button id="redo" title="重做 Ctrl/⌘ Shift Z" disabled>↷ <span>重做</span></button><button id="import">匯入備份</button><input id="import-input" type="file" accept=".zip,application/zip" hidden><button id="export" class="primary">匯出作品集 ↓</button></div></header><div class="draft-banner">此裝置草稿 · 編輯不會更新公開網站，正式 GitHub 發佈尚未啟用。 <a href="./">返回管理入口 ↗</a></div><main class="workspace"><aside class="album-sidebar"><div class="sidebar-title"><h1>攝影專案</h1><button id="add-album" aria-label="新增相簿">＋</button></div><label class="search-label"><span>搜尋相簿</span><input id="album-search" type="search" placeholder="搜尋名稱或分類…"></label><nav id="album-list" aria-label="攝影專案"></nav><div class="sidebar-bottom"><button id="site-settings">⚙ 網站名稱與分類</button><p>草稿保留在這個瀏覽器。<br>換裝置前請先匯出備份。</p></div></aside><section class="editor-main" aria-label="相簿編排"><div class="editor-title"><div><p class="eyebrow">YOUR PHOTOGRAPHIC STORIES</p><h2 id="album-title">相簿編輯</h2></div><button id="album-details">專案資料 ↗</button></div><div class="canvas-toolbar"><div role="group" aria-label="編輯檢視"><button id="view-board" class="selected" aria-pressed="true">▦ 照片編排</button><button id="view-preview" aria-pressed="false">◉ 網頁預覽</button></div><div class="toolbar-right"><label id="device-control" hidden><span class="sr-only">預覽裝置</span><select id="device"><option value="1100">桌機 1100px</option><option value="768">平板／折疊展開 768px</option><option value="375">手機 375px</option><option value="344">折疊外螢幕 344px</option></select></label><button id="upload" class="primary">＋ 加入照片</button><input id="upload-input" type="file" multiple accept="image/jpeg,image/png,image/webp,image/avif" hidden></div></div><div class="layout-bar"><label>排列<select id="gallery-layout"><option value="editorial">自由跨欄</option><option value="grid">整齊網格</option><option value="stack">單欄故事</option></select></label><label>欄數<select id="gallery-columns"><option>1</option><option>2</option><option>3</option><option>4</option></select></label><label>間距<input id="gallery-gap" type="range" min="0" max="64" step="2"><output id="gap-value"></output></label><label>底色<select id="gallery-background"><option value="paper">暖白</option><option value="dark">深色</option><option value="sand">暖沙</option></select></label></div><div class="selection-bar" id="selection-bar" hidden><span id="selected-count"></span><button id="select-all">全選照片</button><button id="clear-selection">取消選取</button><button id="batch-wide">設為跨欄</button><button id="batch-normal">設為一般</button><button id="remove-selected" class="danger">移除選取</button></div><p class="canvas-hint" id="canvas-hint">拖曳照片改變順序；點選照片調整比例與焦點。手機也可用前移／後移按鈕排序。</p><div class="drop-zone" id="drop-zone"><div id="photo-board" class="photo-board"></div><div id="empty-board" hidden><span>＋</span><h3>把照片放進你的故事。</h3><p>拖入照片，或按「加入照片」批次上傳。</p></div><div id="preview-wrap" hidden><iframe id="preview" title="相簿響應式預覽" sandbox="allow-same-origin"></iframe></div></div><div class="bottom-note"><span id="photo-count"></span><span>編輯會自動儲存 · 原始公開網站保持不變</span></div><p id="error" class="error" role="alert"></p></section><aside class="inspector" aria-label="照片設定"><div id="inspector-empty"><p class="eyebrow">PHOTO INSPECTOR</p><h2>細節，讓畫面說話。</h2><p>點選一張照片，調整顯示比例、構圖焦點、說明或封面。</p><div class="shortcut-card">⌘ / Ctrl + Z <span>復原上一步</span><br>Shift + 點選 <span>選取一段照片</span></div></div><div id="photo-inspector" hidden><div class="inspector-heading"><h2>照片設定</h2><span id="photo-index"></span></div><div class="focal-picker" id="focal-picker" tabindex="0" role="button" aria-label="點擊照片設定裁切焦點，或用方向鍵微調"><img id="inspector-image" alt="選取照片預覽"><span id="focal-marker"></span></div><p class="field-hint">點擊畫面設定焦點，或用方向鍵微調。</p><label class="field">照片描述<input id="photo-alt" maxlength="300" placeholder="描述畫面中的人、物或場景"></label><label class="field">照片說明<textarea id="photo-caption" rows="3" placeholder="讓讀者了解這張照片…"></textarea></label><label class="field">照片比例<select id="photo-ratio"><option value="original">保留原比例</option><option value="square">正方形 1:1</option><option value="landscape">橫幅 3:2</option><option value="portrait">直幅 2:3</option><option value="cinema">寬景 16:9</option></select></label><label class="field">版面寬度<select id="photo-span"><option value="normal">一般欄寬</option><option value="wide">橫跨整列</option></select></label><div class="focal-sliders"><label>水平焦點<input id="focal-x" type="range" min="0" max="100"><output id="focal-x-value"></output></label><label>垂直焦點<input id="focal-y" type="range" min="0" max="100"><output id="focal-y-value"></output></label></div><button id="set-cover" class="wide-button">設為相簿封面 ↗</button><div class="photo-actions"><button id="move-before">← 前移</button><button id="move-after">後移 →</button><button id="duplicate-photo">複製</button><button id="remove-photo" class="danger">移除</button></div></div></aside></main><dialog id="details-dialog"><form id="details-form"><div class="dialog-heading"><h2>專案資料</h2><button type="button" data-close="details-dialog" aria-label="關閉專案資料">✕</button></div><label class="field">專案名稱<input name="title" required maxlength="150"></label><label class="field">網址代碼<input name="slug" required pattern="[a-z0-9-]+" title="僅使用小寫英數與連字號"></label><label class="field">攝影分類<select name="category"></select></label><label class="field">拍攝年份<input name="year" maxlength="20"></label><label class="field">英文標籤<input name="label" maxlength="100"></label><label class="field">專案介紹<textarea name="description" rows="4" required maxlength="5000"></textarea></label><label class="field">封面描述<input name="coverAlt" required maxlength="300"></label><label class="field">首頁順序<input name="order" type="number" step="1" required></label><label class="check-label"><input name="published" type="checkbox">發佈時公開此專案</label><p class="field-hint">這個開關只編輯草稿。匯出並正式發佈後才會更新網站。</p><div class="dialog-footer"><button id="delete-album" type="button" class="danger">刪除相簿</button><button type="submit" class="primary">套用資料</button></div></form></dialog><dialog id="site-dialog"><form id="site-form"><div class="dialog-heading"><h2>網站名稱與分類</h2><button type="button" data-close="site-dialog" aria-label="關閉網站設定">✕</button></div><label class="field">網站名稱<input name="name" required maxlength="80"></label><label class="field">首頁主標<textarea name="headline" rows="2" required maxlength="150"></textarea></label><label class="field">首頁介紹<textarea name="intro" rows="3" required maxlength="5000"></textarea></label><div class="dialog-heading"><h3>攝影分類</h3><button id="add-category" type="button">＋ 新增分類</button></div><div id="category-editor"></div><p id="category-error" class="error" role="alert"></p><div class="dialog-footer"><span></span><button type="submit" class="primary">套用設定</button></div></form></dialog><dialog id="confirm-dialog"><form method="dialog"><h2 id="confirm-title">確認移除？</h2><p id="confirm-copy"></p><div class="dialog-footer"><button value="cancel">保留</button><button id="confirm-accept" value="confirm" class="danger">確認移除</button></div></form></dialog><dialog id="export-dialog"><form method="dialog"><h2>作品集已匯出</h2><p>ZIP 包含相簿資料、網站設定及新上傳的網頁用照片，可用來備份或交給我發佈。</p><p>公開網站尚未更新；直接在電腦開啟 ZIP 不會自動發佈。</p><button class="primary">知道了</button></form></dialog><script type="module" src="./studio.js?v=20261213-image-fallback"></script></body></html>
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>FRAME 視覺工作室</title>
+    <link rel="icon" href="../assets/favicon.svg" />
+    <link rel="stylesheet" href="../assets/gallery.css?v=design1" />
+    <link rel="stylesheet" href="./studio.css?v=design1" />
+  </head>
+  <body>
+    <header class="studio-header">
+      <a class="studio-brand" href="../">FRAME<span> / 視覺工作室</span></a>
+      <div class="save-state">
+        <span id="save-dot"></span><span id="save-status" role="status">載入作品中…</span>
+      </div>
+      <div class="header-actions">
+        <button id="undo" aria-label="復原" title="復原 Ctrl/⌘ Z" disabled>↶ <span>復原</span></button
+        ><button id="redo" aria-label="重做" title="重做 Ctrl/⌘ Shift Z" disabled>
+          ↷ <span>重做</span></button
+        ><button id="import">匯入備份</button
+        ><input id="import-input" type="file" accept=".zip,application/zip" hidden /><button
+          id="export"
+          class="primary"
+        >
+          匯出作品集 ↓
+        </button>
+      </div>
+    </header>
+    <div class="draft-banner">
+      本機草稿 · 只儲存在此瀏覽器，匯出備份後可換裝置。 <a href="./">返回管理入口 ↗</a>
+    </div>
+    <main class="workspace">
+      <aside class="album-sidebar">
+        <button id="home-mode">⌂　編輯首頁</button>
+        <div class="sidebar-title">
+          <h1>攝影專案</h1>
+          <button id="add-album" aria-label="新增相簿">＋</button>
+        </div>
+        <label class="search-label"
+          ><span>搜尋相簿</span><input id="album-search" type="search" placeholder="搜尋名稱或分類…"
+        /></label>
+        <nav id="album-list" aria-label="攝影專案"></nav>
+        <div class="sidebar-bottom">
+          <button id="site-settings">網站名稱與分類</button>
+          <p>草稿保留在這個瀏覽器。<br />換裝置前請先匯出備份。</p>
+        </div>
+      </aside>
+      <section class="editor-main" aria-label="相簿編排">
+        <div class="editor-title">
+          <div>
+            <p class="eyebrow">PORTFOLIO　/　作品集</p>
+            <h2 id="album-title">相簿編輯</h2>
+          </div>
+          <button id="album-details">專案資料 ↗</button>
+        </div>
+        <div class="canvas-toolbar">
+          <div role="group" aria-label="編輯檢視">
+            <button id="back-board" hidden>← 回相簿</button
+            ><button id="view-board" class="selected" aria-pressed="true">照片編排</button
+            ><button id="view-preview" aria-pressed="false">網頁預覽</button>
+          </div>
+          <div class="toolbar-right">
+            <label id="device-control" hidden
+              ><span class="sr-only">預覽裝置</span
+              ><select id="device">
+                <option value="1100">桌機 1100px</option>
+                <option value="768">平板／折疊展開 768px</option>
+                <option value="375">手機 375px</option>
+                <option value="344">折疊外螢幕 344px</option>
+              </select></label
+            ><button id="upload" class="primary">＋ 加入照片</button
+            ><input
+              id="upload-input"
+              type="file"
+              multiple
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              hidden
+            />
+          </div>
+        </div>
+        <div id="album-controls" class="layout-bar">
+          <label
+            >排列<select id="gallery-layout">
+              <option value="editorial">自由跨欄</option>
+              <option value="grid">整齊網格</option>
+              <option value="stack">單欄故事</option>
+            </select></label
+          ><label
+            >欄數<select id="gallery-columns">
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+            </select></label
+          ><label
+            >間距<input id="gallery-gap" type="range" min="0" max="64" step="2" /><output
+              id="gap-value"
+            ></output></label
+          ><label
+            >底色<select id="gallery-background">
+              <option value="paper">暖白</option>
+              <option value="dark">深色</option>
+              <option value="sand">暖沙</option>
+            </select></label
+          >
+        </div>
+        <div id="grid-tip" hidden>網格會將跨欄照片排成等寬。<button id="use-span">顯示跨欄</button></div>
+        <div class="selection-bar" id="selection-bar" hidden>
+          <span id="selected-count"></span><button id="select-all">全選照片</button
+          ><button id="clear-selection">取消選取</button><button id="batch-wide">設為跨欄</button
+          ><button id="batch-normal">設為一般</button><button id="batch-frame">批次加框</button
+          ><button id="remove-selected" class="danger">移除選取</button>
+        </div>
+        <p class="canvas-hint" id="canvas-hint">拖曳 ⠿ 排序。按「編輯」放大裁切、調整位置與邊框。</p>
+        <div class="drop-zone" id="drop-zone">
+          <div id="photo-board" class="photo-board"></div>
+          <div id="empty-board" hidden>
+            <span>＋</span>
+            <h3>把照片放進你的故事。</h3>
+            <p>拖入照片，或按「加入照片」批次上傳。</p>
+          </div>
+          <div id="preview-wrap" hidden>
+            <iframe id="preview" title="相簿響應式預覽" sandbox="allow-same-origin"></iframe>
+          </div>
+        </div>
+        <div class="bottom-note"><span id="photo-count"></span><span>公開網站尚未更新</span></div>
+        <p id="error" class="error" role="alert"></p>
+      </section>
+      <aside class="inspector" aria-label="編輯工具">
+        <div id="home-inspector" hidden>
+          <div class="inspector-heading">
+            <h2>首頁設計</h2>
+            <button id="home-categories">分類管理</button>
+          </div>
+          <div id="home-fields"></div>
+        </div>
+        <div id="inspector-empty">
+          <p class="eyebrow">PHOTO INSPECTOR</p>
+          <h2>選一張照片開始</h2>
+          <p>按照片上的「編輯」調整畫面。勾選多張照片，就能一起加框或改變欄寬。</p>
+          <div class="shortcut-card">
+            ⌘ / Ctrl + Z <span>復原上一步</span><br />Shift + 點選 <span>選取一段照片</span>
+          </div>
+        </div>
+        <div id="photo-inspector" hidden>
+          <div class="inspector-heading">
+            <h2>照片設定</h2>
+            <span id="photo-index"></span>
+          </div>
+          <button class="primary wide-button" id="design-photo">裁切、尺寸與邊框 ↗</button>
+          <div id="quick-photo"></div>
+          <label class="field"
+            >版面寬度<select id="photo-span">
+              <option value="normal">一般欄寬</option>
+              <option value="wide">橫跨整列</option>
+            </select></label
+          >
+          <p id="span-tip" class="field-hint"></p>
+          <button class="wide-button" id="set-hero">設為首頁主圖</button>
+          <button id="set-cover" class="wide-button">設為相簿封面</button
+          ><label class="field"
+            >照片描述<input
+              id="photo-alt"
+              maxlength="300"
+              placeholder="描述畫面中的人、物或場景" /></label
+          ><label class="field"
+            >照片說明<textarea id="photo-caption" rows="3" placeholder="讓讀者了解這張照片…"></textarea>
+          </label>
+          <div class="photo-actions">
+            <button id="move-before">← 前移</button><button id="move-after">後移 →</button
+            ><button id="duplicate-photo">複製</button
+            ><button id="remove-photo" class="danger">移除</button>
+          </div>
+        </div>
+      </aside>
+    </main>
+    <dialog id="design-dialog" aria-labelledby="design-title">
+      <div class="design-top">
+        <div>
+          <p class="eyebrow">FRAME　/　PHOTO EDITOR</p>
+          <h2 id="design-title">編輯照片</h2>
+        </div>
+        <div class="design-actions">
+          <button id="design-cancel">取消</button><button id="design-apply" class="primary">套用</button>
+        </div>
+      </div>
+      <div class="design-body">
+        <section class="stage">
+          <div id="stage-area">
+            <div id="stage-cell">
+              <div
+                id="design-sample"
+                tabindex="0"
+                role="group"
+                aria-label="拖曳移動照片，使用方向鍵微調"
+              ></div>
+            </div>
+          </div>
+          <div class="stage-tools">
+            <button id="pan-mode" aria-pressed="false">移動位置</button
+            ><button id="grid-toggle" aria-pressed="true">九宮格</button><span id="drag-tip"></span
+            ><button id="compare" aria-pressed="false">看原圖</button>
+          </div>
+        </section>
+        <section class="design-panel">
+          <div id="design-fields"></div>
+          <p id="design-notice" role="status"></p>
+          <div class="design-actions">
+            <button id="reset-design">全部重設</button
+            ><button id="copy-design" hidden>套用到選取照片</button>
+          </div>
+        </section>
+      </div>
+    </dialog>
+    <dialog id="details-dialog">
+      <form id="details-form">
+        <div class="dialog-heading">
+          <h2>專案資料</h2>
+          <button type="button" data-close="details-dialog" aria-label="關閉專案資料">✕</button>
+        </div>
+        <label class="field">專案名稱<input name="title" required maxlength="150" /></label
+        ><label class="field"
+          >網址代碼<input
+            name="slug"
+            required
+            pattern="[a-z0-9-]+"
+            title="僅使用小寫英數與連字號" /></label
+        ><label class="field">攝影分類<select name="category"></select></label
+        ><label class="field">拍攝年份<input name="year" maxlength="20" /></label
+        ><label class="field">英文標籤<input name="label" maxlength="100" /></label
+        ><label class="field"
+          >專案介紹<textarea name="description" rows="4" required maxlength="5000"></textarea></label
+        ><label class="field">封面描述<input name="coverAlt" required maxlength="300" /></label
+        ><label class="field"
+          >首頁卡片<select name="span">
+            <option value="normal">一般</option>
+            <option value="wide">編輯式跨兩欄</option>
+          </select></label
+        ><label class="field">首頁順序<input name="order" type="number" step="1" required /></label
+        ><label class="check-label"><input name="published" type="checkbox" />發佈時公開此專案</label>
+        <p class="field-hint">這個開關只編輯草稿。匯出並正式發佈後才會更新網站。</p>
+        <div class="dialog-footer">
+          <button id="delete-album" type="button" class="danger">刪除相簿</button
+          ><button type="submit" class="primary">套用資料</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="site-dialog">
+      <form id="site-form">
+        <div class="dialog-heading">
+          <h2>網站名稱與分類</h2>
+          <button type="button" data-close="site-dialog" aria-label="關閉網站設定">✕</button>
+        </div>
+        <label class="field">網站名稱<input name="name" required maxlength="80" /></label
+        ><label class="field"
+          >首頁主標<textarea name="headline" rows="2" required maxlength="150"></textarea></label
+        ><label class="field"
+          >首頁介紹<textarea name="intro" rows="3" required maxlength="5000"></textarea>
+        </label>
+        <div class="dialog-heading">
+          <h3>攝影分類</h3>
+          <button id="add-category" type="button">＋ 新增分類</button>
+        </div>
+        <div id="category-editor"></div>
+        <p id="category-error" class="error" role="alert"></p>
+        <div class="dialog-footer">
+          <span></span><button type="submit" class="primary">套用設定</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirm-dialog">
+      <form method="dialog">
+        <h2 id="confirm-title">確認移除？</h2>
+        <p id="confirm-copy"></p>
+        <div class="dialog-footer">
+          <button value="cancel">保留</button
+          ><button id="confirm-accept" value="confirm" class="danger">確認移除</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="export-dialog">
+      <form method="dialog">
+        <h2>作品集已匯出</h2>
+        <p>ZIP 包含相簿資料、網站設定及新上傳的網頁用照片，可用來備份或交給我發佈。</p>
+        <p>公開網站尚未更新；直接在電腦開啟 ZIP 不會自動發佈。</p>
+        <button class="primary">知道了</button>
+      </form>
+    </dialog>
+    <script type="module" src="./studio.js?v=design1"></script>
+  </body>
+</html>

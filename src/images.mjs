@@ -2,7 +2,7 @@ import sharp from 'sharp';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, extname } from 'node:path';
-import { assetURL, escapeHTML as e } from './model.mjs';
+import { assetURL } from './model.mjs';
 export async function buildImages(paths,publicRoot,dist) {
  const manifest={};await mkdir(resolve(dist,'images'),{recursive:true});
  for(const path of new Set(paths)){
@@ -25,10 +25,4 @@ export async function buildImages(paths,publicRoot,dist) {
  }
  return manifest;
 }
-export function imageTag(path,base,attributes,manifest={}) {
- const variants=manifest[path];
- if(!variants)return `<img src="${e(assetURL(path,base))}" ${attributes}>`;
- const largest=variants.at(-1);
- const srcset=variants.map(v=>`${assetURL(v.file,base)} ${v.width}w`).join(', ');
- return `<img src="${e(assetURL(largest.file,base))}" srcset="${e(srcset)}" sizes="(max-width:600px) 88vw, (max-width:1000px) 90vw, 65vw" ${attributes.replace(/\s?width="\d+"\s?height="\d+"/,'')} width="${largest.width}" height="${largest.height}">`;
-}
+export {imageTag} from '../public/assets/render.mjs';

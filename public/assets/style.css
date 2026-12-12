@@ -6,3 +6,17 @@
 @media(horizontal-viewport-segments:2){.hero{grid-template-columns:env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);column-gap:calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0));padding-inline:0;max-width:none}.hero-copy{padding:24px clamp(20px,4vw,60px)}.hero-photo{margin:0 clamp(20px,4vw,60px);grid-column:2}.hero-photo>img{min-height:400px}.header nav{flex-wrap:wrap}.album-grid,.photo-grid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:max(var(--gap),calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0) + 32px))}.album-grid[data-layout=editorial] .span-wide,.photo.span-wide{grid-column:auto}.viewer{left:env(viewport-segment-left 0 0);width:env(viewport-segment-width 0 0);grid-template-columns:44px minmax(0,1fr) 44px}.viewer img{max-height:calc(env(viewport-segment-height 0 0) - 160px)}}
 @media(vertical-viewport-segments:2){.viewer{top:env(viewport-segment-top 0 0);height:env(viewport-segment-height 0 0)}.viewer img{max-height:calc(env(viewport-segment-height 0 0) - 160px)}.hero-photo>img{max-height:env(viewport-segment-height 0 0)}}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{transition:none!important;animation:none!important}}
+.hero-photo>img{transform:scale(var(--hero-zoom,1));transform-origin:var(--hero-focus,center)}
+.hero-copy,.section-heading>*,.header>*,.about>*,.card-caption>*,.services>div>*{min-width:0;overflow-wrap:anywhere}
+.header,.header nav,.services>div{flex-wrap:wrap}
+.hero-intro,.about-copy,.album-intro p{white-space:pre-line}
+.hero-photo figcaption{overflow-wrap:anywhere}
+.hero-photo{align-self:center;width:100%}
+.hero[data-hero=banner]{grid-template-columns:minmax(0,1fr);gap:32px}
+.hero[data-hero=banner] .hero-photo{order:-1}
+.hero[data-hero=banner] .hero-photo img{height:clamp(250px,47vw,660px);min-height:0}
+.hero[data-hero=banner] .hero-copy{padding:0}
+.hero[data-hero=banner] .hero-meta{display:none}
+@media(min-width:601px){.hero[data-hero=reverse] .hero-photo{order:-1}}
+@media(max-width:600px){.hero[data-hero=reverse] .hero-photo{order:-1}.filters button{white-space:normal;overflow-wrap:anywhere}.hero{grid-template-columns:minmax(0,1fr)}.hero-link{gap:18px}.header nav{row-gap:0}}
+@media(horizontal-viewport-segments:2){.hero[data-hero]{grid-template-columns:env(viewport-segment-width 0 0) env(viewport-segment-width 1 0);gap:calc(env(viewport-segment-left 1 0) - env(viewport-segment-right 0 0))}.hero[data-hero] .hero-photo{order:0;width:auto}}

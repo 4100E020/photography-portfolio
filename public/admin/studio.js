@@ -1,91 +1,1214 @@
-import {encodePhotoCanvas,imageExtension,uploadedImageType} from './photo-encoding.mjs';
-import {readDraft,writeDraft} from './drafts.mjs';
-import {validate} from '../assets/content.mjs';
-import {createZip,readZip} from './zip.mjs';
-import {galleryOptions,photoStyle} from '../assets/gallery.mjs';
-const $=id=>document.getElementById(id);
-const clone=value=>structuredClone(value);
-const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let remoteImages={};
-const syncChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('frame-photography-studio'):null,sessionId=crypto.randomUUID();
-let savePaused=false;
-if(syncChannel)syncChannel.onmessage=e=>{if(e.data?.sessionId!==sessionId){savePaused=true;clearTimeout(saveTimer);status('另一分頁有新草稿，自動儲存已暫停',true);error('另一個工作室分頁已儲存新內容。請先匯出此分頁需要保留的版本，再重新整理，以免互相覆寫。');}};
-let state,activeAlbumId,activePhotoId=null,selected=new Set(),mode='board',history=[],future=[],assets=new Map(),urls=new Map(),revision=0,savedRevision=0,saveTimer,saveChain=Promise.resolve(),lastGroup='',lastEdit=0,busy=false;
-const album=()=>state.albums.find(a=>a._id===activeAlbumId);
-const activePhoto=()=>album()?.photos.find(p=>p._id===activePhotoId);
-function imageURL(path){if(urls.has(path))return urls.get(path);if(/^https?:\/\//.test(path))return path;path=remoteImages[path]?.at(-1)?.file||path;return new URL('../'+String(path).replace(/^\/+/,''),location.href).href;}
-function el(tag,attrs={},...children){const node=document.createElement(tag);for(const [key,value]of Object.entries(attrs)){if(key==='class')node.className=value;else if(key==='text')node.textContent=value;else if(key.startsWith('on'))node.addEventListener(key.slice(2).toLowerCase(),value);else if(value!==null&&value!==undefined)node.setAttribute(key,value);}for(const child of children.flat()){if(child!==null&&child!==undefined)node.append(typeof child==='string'?document.createTextNode(child):child);}return node;}
-function status(message,failed=false){$('save-status').textContent=message;$('save-dot').classList.toggle('failed',failed);}
-function error(message=''){$('error').textContent=message;}
-function ensureIds(){for(const a of state.albums){a._id ||= crypto.randomUUID();for(const p of a.photos)p._id ||= crypto.randomUUID();}}
-function queueSave(){clearTimeout(saveTimer);if(savePaused){status('自動儲存已暫停，請先匯出備份',true);return;}status('正在儲存草稿…');saveTimer=setTimeout(()=>{const snapshot=clone(state),referenced=new Set([snapshot.site.hero,...snapshot.albums.flatMap(a=>[a.cover,...a.photos.map(p=>p.image)])]),items=[...assets].filter(([path])=>referenced.has(path)),version=revision;saveChain=saveChain.catch(()=>{}).then(async()=>{try{await writeDraft({version:1,state:snapshot,assets:items,savedAt:new Date().toISOString()});savedRevision=version;syncChannel?.postMessage({sessionId});if(revision===version)status('草稿已存至此裝置');}catch(e){status('草稿未儲存，請匯出備份',true);error('無法儲存草稿：'+e.message+'。請先匯出備份，避免關閉後遺失。');}});},350);}
-function commit(change,group='',inspect=true){const now=Date.now();if(!group||group!==lastGroup||now-lastEdit>650){history.push(clone(state));if(history.length>50)history.shift();}lastGroup=group;lastEdit=now;future=[];change();revision++;queueSave();render(inspect);}
-function undo(redo=false){const source=redo?future:history,target=redo?history:future;if(!source.length)return;target.push(clone(state));state=source.pop();lastGroup='';if(!album())activeAlbumId=state.albums[0]?._id;selected.clear();activePhotoId=null;revision++;queueSave();render();}
-function updatePhoto(patch,group='',inspect=false){const a=album(),id=activePhotoId;if(!a||!id)return;commit(()=>Object.assign(a.photos.find(p=>p._id===id),patch),group,inspect);}
-function render(inspect=true){if(!state)return;renderAlbums();const a=album();$('album-title').textContent=a?.title||'建立你的第一本相簿';$('photo-count').textContent=`${a?.photos.length||0} 張照片 · ${selected.size} 張選取`;$('undo').disabled=!history.length||busy;$('redo').disabled=!future.length||busy;for(const id of ['add-album','export','import','site-settings'])$(id).disabled=busy;for(const id of ['upload','album-details','gallery-layout','gallery-columns','gallery-gap','gallery-background'])$(id).disabled=!a||busy;const options=galleryOptions(a);$('gallery-layout').value=options.layout;$('gallery-columns').value=options.columns;$('gallery-gap').value=options.gap;$('gap-value').textContent=options.gap+'px';$('gallery-background').value=options.background;$('photo-board').hidden=mode!=='board';$('preview-wrap').hidden=mode!=='preview';$('device-control').hidden=mode!=='preview';$('empty-board').hidden=mode!=='board'||!!a?.photos.length;$('selection-bar').hidden=!selected.size;$('selected-count').textContent=`已選 ${selected.size} 張`;$('view-board').classList.toggle('selected',mode==='board');$('view-preview').classList.toggle('selected',mode==='preview');$('view-board').setAttribute('aria-pressed',mode==='board');$('view-preview').setAttribute('aria-pressed',mode==='preview');renderBoard();if(mode==='preview')renderPreview();if(inspect)renderInspector();}
-function renderAlbums(){const query=$('album-search').value.trim().toLowerCase();const nav=$('album-list');nav.replaceChildren();for(const a of state.albums){const category=state.site.categories.find(c=>c.id===a.category)?.name||'';if(query&&!`${a.title} ${category}`.toLowerCase().includes(query))continue;const button=el('button',{class:'album-item'+(a._id===activeAlbumId?' active':''),'aria-label':a.title,'aria-current':a._id===activeAlbumId?'true':'false',onclick:()=>{activeAlbumId=a._id;activePhotoId=null;selected.clear();render();}});button.disabled=busy;if(a.cover)button.append(el('img',{src:imageURL(a.cover),alt:'',loading:'lazy'}));button.append(el('span',{},el('b',{text:a.title}),el('small',{text:`${category} · ${a.photos.length} 張`})));nav.append(button);}if(!nav.children.length)nav.append(el('p',{text:'沒有符合的相簿',class:'field-hint'}));}
-function selectPhoto(id,event={}){const photos=album()?.photos||[];if(event.shiftKey&&activePhotoId){const from=photos.findIndex(p=>p._id===activePhotoId),to=photos.findIndex(p=>p._id===id);for(const p of photos.slice(Math.min(from,to),Math.max(from,to)+1))selected.add(p._id);}else if(event.ctrlKey||event.metaKey){selected.has(id)?selected.delete(id):selected.add(id);}else{selected=new Set([id]);}activePhotoId=id;render();}
-function movePhoto(id,target){const a=album(),from=a.photos.findIndex(p=>p._id===id);if(from<0||target<0||target>=a.photos.length||from===target)return;commit(()=>{const [p]=a.photos.splice(from,1);a.photos.splice(target,0,p);});}
-function renderBoard(){const board=$('photo-board');board.replaceChildren();const a=album();if(!a)return;for(const [index,p]of a.photos.entries()){
- const tile=el('article',{class:'photo-tile'+(selected.has(p._id)?' active':''),tabindex:'0',draggable:'true','aria-label':`照片 ${index+1}：${p.alt}`,'data-photo-id':p._id,onclick:e=>selectPhoto(p._id,e),onkeydown:e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectPhoto(p._id,e);}},ondragstart:e=>{e.dataTransfer.setData('text/x-frame-photo',p._id);e.dataTransfer.effectAllowed='move';},ondragover:e=>{if(e.dataTransfer.types.includes('text/x-frame-photo')){e.preventDefault();tile.classList.add('drag-target');}},ondragleave:()=>tile.classList.remove('drag-target'),ondrop:e=>{const id=e.dataTransfer.getData('text/x-frame-photo');if(id){e.preventDefault();e.stopPropagation();movePhoto(id,index);}}});
- const checkbox=el('input',{type:'checkbox','aria-label':`選取照片 ${index+1}`});checkbox.checked=selected.has(p._id);checkbox.addEventListener('click',e=>{e.stopPropagation();selected.has(p._id)?selected.delete(p._id):selected.add(p._id);activePhotoId=p._id;render();});
- const image=el('div',{class:'tile-image'},el('img',{src:imageURL(p.image),alt:p.alt,loading:'lazy',style:`object-position:${p.position||'50% 50%'}`}),el('label',{class:'tile-select'},checkbox));if(a.cover===p.image)image.append(el('span',{class:'tile-cover',text:'封面'}));
- const before=el('button',{'aria-label':`將照片 ${index+1} 前移`,text:'←',onclick:e=>{e.stopPropagation();movePhoto(p._id,index-1);}});before.disabled=index===0;
- const after=el('button',{'aria-label':`將照片 ${index+1} 後移`,text:'→',onclick:e=>{e.stopPropagation();movePhoto(p._id,index+1);}});after.disabled=index===a.photos.length-1;
- const handle=el('button',{class:'drag-handle',text:'⠿','aria-label':`拖曳移動照片 ${index+1}`,onclick:e=>e.stopPropagation()});
- let destination=null;
- handle.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();destination=null;handle.setPointerCapture(e.pointerId);tile.classList.add('pointer-dragging');});
- handle.addEventListener('pointermove',e=>{if(!handle.hasPointerCapture(e.pointerId))return;const target=document.elementFromPoint(e.clientX,e.clientY)?.closest('.photo-tile');document.querySelectorAll('.pointer-target').forEach(n=>n.classList.remove('pointer-target'));if(target&&target!==tile){target.classList.add('pointer-target');destination=target.dataset.photoId;}else destination=null;});
- const endDrag=e=>{if(!handle.hasPointerCapture(e.pointerId))return;handle.releasePointerCapture(e.pointerId);document.querySelectorAll('.pointer-target,.pointer-dragging').forEach(n=>n.classList.remove('pointer-target','pointer-dragging'));if(destination&&e.type==='pointerup'){const target=a.photos.findIndex(x=>x._id===destination);movePhoto(p._id,target);}destination=null;};
- handle.addEventListener('pointerup',endDrag);handle.addEventListener('pointercancel',endDrag);
- tile.append(image,el('div',{class:'tile-meta'},el('span',{text:p.alt||'未命名照片'}),el('small',{text:p.span==='wide'?'整列':'一般'})),el('div',{class:'tile-order'},el('span',{text:String(index+1).padStart(2,'0')}),el('div',{},handle,before,after)));board.append(tile);
-}}
-function renderInspector(){const p=activePhoto();$('inspector-empty').hidden=!!p;$('photo-inspector').hidden=!p;if(!p)return;$('photo-index').textContent=`${album().photos.indexOf(p)+1} / ${album().photos.length}`;$('inspector-image').src=imageURL(p.image);$('photo-alt').value=p.alt||'';$('photo-caption').value=p.caption||'';$('photo-ratio').value=p.ratio||'original';$('photo-span').value=p.span||'normal';const [x,y]=(p.position||'50% 50%').split(' ').map(parseFloat);$('focal-x').value=x;$('focal-y').value=y;focalUI(x,y);$('move-before').disabled=album().photos.indexOf(p)===0;$('move-after').disabled=album().photos.indexOf(p)===album().photos.length-1;}
-function focalRect(){const box=$('focal-picker').getBoundingClientRect(),img=$('inspector-image'),scale=Math.min(box.width/(img.naturalWidth||box.width),box.height/(img.naturalHeight||box.height)),width=(img.naturalWidth||box.width)*scale,height=(img.naturalHeight||box.height)*scale;return {box,width,height,left:(box.width-width)/2,top:(box.height-height)/2};}
-function focalUI(x,y){const r=focalRect();$('focal-marker').style.left=(r.left+r.width*x/100)+'px';$('focal-marker').style.top=(r.top+r.height*y/100)+'px';$('focal-x-value').textContent=x+'%';$('focal-y-value').textContent=y+'%';}
-function focal(x,y){x=Math.round(Math.max(0,Math.min(100,x)));y=Math.round(Math.max(0,Math.min(100,y)));updatePhoto({position:`${x}% ${y}%`},'focal',false);$('focal-x').value=x;$('focal-y').value=y;focalUI(x,y);}
-function renderPreview(){const a=album();if(!a)return;const o=galleryOptions(a);const css=new URL('../assets/style.css',location.href).href,galleryCSS=new URL('../assets/gallery.css',location.href).href;const photos=a.photos.map((p,i)=>`<figure class="photo span-${p.span}" style="${photoStyle(p)}"><button class="photo-open" data-cropped="${p.ratio&&p.ratio!=='original'?'true':'false'}" data-id="${esc(p._id)}" aria-label="編輯照片 ${i+1}"><img src="${esc(imageURL(p.image))}" alt="${esc(p.alt)}"></button>${p.caption?`<figcaption>${esc(p.caption)}</figcaption>`:''}</figure>`).join('');
- const doc=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${css}"><link rel="stylesheet" href="${galleryCSS}"><style>body{overflow:hidden}main{padding:38px 6%}h1{font-size:clamp(28px,5vw,58px);margin:15px 0 20px}p{font-size:13px;line-height:2;color:#778075}.gallery-layout{padding-top:28px}button{cursor:pointer}.photo-open:hover{outline:3px solid #839b72;outline-offset:2px}</style></head><body><main><p>${esc(a.label||'PHOTOGRAPHY STORY')} · ${esc(a.year)}</p><h1>${esc(a.title)}</h1><p>${esc(a.description)}</p><section class="gallery-layout" data-gallery-layout="${o.layout}" data-gallery-background="${o.background}" style="--gallery-columns:${o.columns};--gallery-gap:${o.gap}px">${photos}</section></main></body></html>`;
- $('preview').srcdoc=doc;
+import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
+import { readDraft, writeDraft } from './drafts.mjs';
+import { validate } from '../assets/content.mjs?v=design1';
+import { createZip, readZip } from './zip.mjs';
+import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
+import { home, album as albumPage } from '../assets/render.mjs?v=design1';
+import { initDesigner, quickControls } from './designer.mjs?v=design1';
+import { setupHome, ordered } from './home-editor.mjs?v=design1';
+const $ = (id) => document.getElementById(id);
+const clone = (value) => structuredClone(value);
+const esc = (value) =>
+  String(value ?? '').replace(
+    /[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
+  );
+let remoteImages = {};
+const syncChannel =
+    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('frame-photography-studio') : null,
+  sessionId = crypto.randomUUID();
+let savePaused = false;
+if (syncChannel)
+  syncChannel.onmessage = (e) => {
+    if (e.data?.sessionId !== sessionId) {
+      savePaused = true;
+      clearTimeout(saveTimer);
+      status('另一分頁有新草稿，自動儲存已暫停', true);
+      error('另一個工作室分頁已儲存新內容。請先匯出此分頁需要保留的版本，再重新整理，以免互相覆寫。');
+    }
+  };
+let state,
+  activeAlbumId,
+  activePhotoId = null,
+  selected = new Set(),
+  mode = 'board',
+  history = [],
+  future = [],
+  assets = new Map(),
+  urls = new Map(),
+  revision = 0,
+  savedRevision = 0,
+  saveTimer,
+  saveChain = Promise.resolve(),
+  lastGroup = '',
+  lastEdit = 0,
+  busy = false;
+const album = () => state.albums.find((a) => a._id === activeAlbumId);
+const activePhoto = () => album()?.photos.find((p) => p._id === activePhotoId);
+function imageURL(path) {
+  if (urls.has(path)) return urls.get(path);
+  if (/^https?:\/\//.test(path)) return path;
+  path = remoteImages[path]?.at(-1)?.file || path;
+  return new URL('../' + String(path).replace(/^\/+/, ''), location.href).href;
 }
-function fitPreview(){const frame=$('preview'),width=Number($('device').value),available=$('preview-wrap').clientWidth;if(!available)return;const scale=Math.min(1,available/width);frame.style.width=width+'px';frame.style.transform=`scale(${scale})`;const height=Math.max(600,frame.contentDocument?.body?.offsetHeight||600);frame.style.height=height+'px';$('preview-wrap').style.height=height*scale+'px';}
-$('preview').addEventListener('load',()=>{fitPreview();const doc=$('preview').contentDocument;if(!doc)return;doc.querySelectorAll('img').forEach(img=>img.addEventListener('load',fitPreview));doc.querySelectorAll('[data-id]').forEach(button=>button.addEventListener('click',()=>{activePhotoId=button.dataset.id;selected=new Set([activePhotoId]);renderInspector();$('selected-count').textContent='已選 1 張';$('photo-count').textContent=`${a.photos.length} 張照片 · 1 張選取`;$('selection-bar').hidden=false;}));});
-new ResizeObserver(()=>{if(mode==='preview')fitPreview();}).observe($('preview-wrap'));
-async function confirmRemove(title,copy,action='確認移除'){$('confirm-accept').textContent=action;$('confirm-title').textContent=title;$('confirm-copy').textContent=copy;return await new Promise(resolve=>{const dialog=$('confirm-dialog');dialog.returnValue='cancel';dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});dialog.showModal();});}
-async function removePhotos(ids){if(!ids.size)return;if(!await confirmRemove(`移除 ${ids.size} 張照片？`,'只會從目前相簿移除，原始檔案不受影響。移除後也可以按「復原」。'))return;commit(()=>{const a=album();a.photos=a.photos.filter(p=>!ids.has(p._id));if(!a.photos.some(p=>p.image===a.cover)){a.cover=a.photos[0]?.image||'assets/sample-city.svg';a.coverAlt=a.photos[0]?.alt||a.title;}activePhotoId=null;selected.clear();});}
-async function preparePhoto(file){if(!['image/jpeg','image/png','image/webp','image/avif'].includes(file.type))throw new Error(`${file.name}：請使用 JPG、PNG、WebP 或 AVIF。`);if(file.size>12*1024*1024)throw new Error(`${file.name}：檔案超過 12 MB。`);const bitmap=await createImageBitmap(file);try{if(bitmap.width*bitmap.height>100000000)throw new Error(`${file.name}：圖片超過一億像素。`);const scale=Math.min(1,2400/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement('canvas');canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext('2d');if(!ctx)throw new Error('瀏覽器無法處理圖片');ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const blob=await encodePhotoCanvas(canvas,{preserveAlpha:file.type!=='image/jpeg'});if(blob.size>12*1024*1024)throw new Error('轉換後的圖片超過 12 MB，請先縮小圖片後重試。');return blob;}finally{bitmap.close();}}
-async function upload(files){if(!album()||busy)return;if(files.length>50){error('一次最多加入 50 張照片，請分批上傳。');return;}busy=true;error();render(false);const ready=[],failures=[],albumId=activeAlbumId;try{for(const [i,file]of [...files].entries()){status(`正在處理照片 ${i+1} / ${files.length}…`);try{const blob=await preparePhoto(file),path='uploads/'+crypto.randomUUID()+'.'+imageExtension(blob.type);assets.set(path,blob);urls.set(path,URL.createObjectURL(blob));ready.push({_id:crypto.randomUUID(),image:path,alt:file.name.replace(/\.[^.]+$/,''),caption:'',span:'normal',ratio:'original',position:'50% 50%'});}catch(e){failures.push(e.message.startsWith(file.name)?e.message:file.name+'：'+e.message);}}if(ready.length)commit(()=>{const a=state.albums.find(a=>a._id===albumId);if(a){const empty=!a.photos.length;a.photos.push(...ready);if(empty){a.cover=ready[0].image;a.coverAlt=ready[0].alt;}selected=new Set(ready.map(p=>p._id));activePhotoId=ready[0]._id;}});else status('沒有加入照片',true);if(failures.length)error(failures.join('\n'));}finally{busy=false;$('upload-input').value='';render();}}
-$('upload').addEventListener('click',()=>$('upload-input').click());$('upload-input').addEventListener('change',e=>upload([...e.target.files]));
-const drop=$('drop-zone');drop.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files')){e.preventDefault();drop.classList.add('drag-over');}});drop.addEventListener('dragleave',e=>{if(!drop.contains(e.relatedTarget))drop.classList.remove('drag-over');});drop.addEventListener('drop',e=>{drop.classList.remove('drag-over');if(e.dataTransfer.files.length){e.preventDefault();upload([...e.dataTransfer.files]);}});window.addEventListener('dragover',e=>{if(e.dataTransfer.types.includes('Files'))e.preventDefault();});window.addEventListener('drop',e=>{if(e.dataTransfer.files.length)e.preventDefault();});
-$('undo').onclick=()=>undo();$('redo').onclick=()=>undo(true);$('view-board').onclick=()=>{mode='board';render();};$('view-preview').onclick=()=>{mode='preview';render();};$('device').onchange=fitPreview;$('album-search').oninput=renderAlbums;
-for(const [id,key,type]of [['gallery-layout','galleryLayout','string'],['gallery-columns','galleryColumns','number'],['gallery-gap','galleryGap','number'],['gallery-background','galleryBackground','string']])$(id).addEventListener(id==='gallery-gap'?'input':'change',()=>commit(()=>{album()[key]=type==='number'?Number($(id).value):$(id).value;},id));
-$('photo-alt').oninput=()=>updatePhoto({alt:$('photo-alt').value},'alt');$('photo-caption').oninput=()=>updatePhoto({caption:$('photo-caption').value},'caption');$('photo-ratio').onchange=()=>updatePhoto({ratio:$('photo-ratio').value},'',false);$('photo-span').onchange=()=>updatePhoto({span:$('photo-span').value},'',false);
-$('inspector-image').onload=()=>focalUI(Number($('focal-x').value),Number($('focal-y').value));
-$('focal-x').oninput=()=>focal(Number($('focal-x').value),Number($('focal-y').value));$('focal-y').oninput=()=>focal(Number($('focal-x').value),Number($('focal-y').value));$('focal-picker').onclick=e=>{const r=focalRect();focal((e.clientX-r.box.left-r.left)/r.width*100,(e.clientY-r.box.top-r.top)/r.height*100);};$('focal-picker').onkeydown=e=>{const delta={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(delta){e.preventDefault();focal(Number($('focal-x').value)+delta[0],Number($('focal-y').value)+delta[1]);}};
-$('move-before').onclick=()=>movePhoto(activePhotoId,album().photos.indexOf(activePhoto())-1);$('move-after').onclick=()=>movePhoto(activePhotoId,album().photos.indexOf(activePhoto())+1);$('duplicate-photo').onclick=()=>{if(!activePhoto())return;commit(()=>{const a=album(),index=a.photos.indexOf(activePhoto()),p={...clone(activePhoto()),_id:crypto.randomUUID()};a.photos.splice(index+1,0,p);activePhotoId=p._id;selected=new Set([p._id]);});};$('remove-photo').onclick=()=>removePhotos(new Set([activePhotoId]));$('remove-selected').onclick=()=>removePhotos(new Set(selected));$('set-cover').onclick=()=>{const p=activePhoto();if(p)commit(()=>{Object.assign(album(),{cover:p.image,coverAlt:p.alt,coverPosition:p.position||'50% 50%'});});};
-$('select-all').onclick=()=>{selected=new Set(album().photos.map(p=>p._id));render();};$('clear-selection').onclick=()=>{selected.clear();render();};for(const [id,span]of [['batch-wide','wide'],['batch-normal','normal']])$(id).onclick=()=>commit(()=>{for(const p of album().photos)if(selected.has(p._id))p.span=span;});
-$('add-album').onclick=()=>{const id=crypto.randomUUID();commit(()=>{state.albums.push({_id:id,slug:'project-'+id.slice(0,8),title:'新的攝影專案',category:state.site.categories[0].id,label:'PHOTOGRAPHY PROJECT',year:String(new Date().getFullYear()),description:'寫下這次拍攝的故事與概念。',cover:'assets/sample-city.svg',coverAlt:'新的攝影專案封面',coverPosition:'50% 50%',span:'normal',published:false,order:state.albums.length+1,photos:[],galleryLayout:'editorial',galleryColumns:2,galleryGap:24,galleryBackground:'paper'});activeAlbumId=id;activePhotoId=null;selected.clear();});openDetails();};
-function openDetails(){const a=album();if(!a)return;const form=$('details-form');for(const key of ['title','slug','year','label','description','coverAlt','order'])form.elements[key].value=a[key]??'';const select=form.elements.category;select.replaceChildren(...state.site.categories.map(c=>el('option',{value:c.id,text:c.name})));select.value=a.category;form.elements.published.checked=a.published;$('details-dialog').showModal();}
-$('album-details').onclick=openDetails;$('details-form').onsubmit=e=>{e.preventDefault();const form=e.currentTarget,data=Object.fromEntries(new FormData(form));if(state.albums.some(a=>a._id!==activeAlbumId&&a.slug===data.slug)){form.elements.slug.setCustomValidity('另一個相簿已使用這個網址');form.elements.slug.reportValidity();return;}data.order=Number(data.order);data.published=form.elements.published.checked;commit(()=>Object.assign(album(),data));$('details-dialog').close();};$('details-form').elements.slug.oninput=e=>e.target.setCustomValidity('');
-$('delete-album').onclick=async()=>{const a=album();if(!await confirmRemove(`刪除「${a.title}」？`,'相簿與其中的編排會從草稿移除。公開網站不受影響，也可以按復原。'))return;commit(()=>{state.albums=state.albums.filter(x=>x._id!==a._id);activeAlbumId=state.albums[0]?._id;activePhotoId=null;selected.clear();});$('details-dialog').close();};
-let categoryDraft=[];
-function renderCategories(){const root=$('category-editor');root.replaceChildren();for(const [i,c]of categoryDraft.entries()){const name=el('input',{value:c.name,'aria-label':`分類 ${i+1} 名稱`,required:'required',maxlength:'80',oninput:e=>{c.name=e.target.value;}});const english=el('input',{value:c.english,'aria-label':`分類 ${i+1} 英文`,required:'required',maxlength:'80',oninput:e=>{c.english=e.target.value;}});root.append(el('div',{class:'category-row'},name,english,el('button',{type:'button',text:'×','aria-label':`移除分類 ${c.name}`,onclick:()=>{if(state.albums.some(a=>a.category===c.id)){$('category-error').textContent='這個分類還有相簿，請先將相簿移到其他分類。';return;}if(categoryDraft.length===1){$('category-error').textContent='至少保留一個攝影分類。';return;}categoryDraft.splice(i,1);renderCategories();}}),el('small',{text:'分類代碼：'+c.id})));}}
-$('site-settings').onclick=()=>{const form=$('site-form');for(const key of ['name','headline','intro'])form.elements[key].value=state.site[key]||'';categoryDraft=clone(state.site.categories);$('category-error').textContent='';renderCategories();$('site-dialog').showModal();};$('add-category').onclick=()=>{categoryDraft.push({id:'category-'+crypto.randomUUID().slice(0,8),name:'新攝影分類',english:'New category'});renderCategories();};$('site-form').onsubmit=e=>{e.preventDefault();const data=Object.fromEntries(new FormData(e.currentTarget));commit(()=>{Object.assign(state.site,data);state.site.categories=clone(categoryDraft);});$('site-dialog').close();};document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>$(b.dataset.close).close());
-$('import').onclick=()=>$('import-input').click();
-$('import-input').onchange=async e=>{
- const file=e.target.files[0];if(!file||busy)return;
- try {
-  const entries=await readZip(file),decoder=new TextDecoder();
-  const json=name=>{const entry=entries.find(e=>e.name===name);if(!entry)throw new Error('備份缺少 '+name);return JSON.parse(decoder.decode(entry.data));};
-  const manifest=json('studio-manifest.json');if(manifest.version!==1||!Array.isArray(manifest.albums)||manifest.albums.some(s=>!/^[-a-z0-9]+$/.test(s)))throw new Error('無效的備份清單');
-  const data={site:json('content/site.json'),albums:manifest.albums.map(s=>json('content/albums/'+s+'.json'))};validate(data.site,data.albums);
-  const newAssets=[];for(const entry of entries)if(entry.name.startsWith('public/uploads/')){const type=uploadedImageType(entry.name);if(entry.data.length>12*1024*1024)throw new Error('備份圖片超過 12 MB');newAssets.push([entry.name.slice(7),new Blob([entry.data],{type})]);}
-  if(!await confirmRemove('以備份還原工作室？','目前編排會被備份取代。你仍可按「復原」回到原版本；建議先匯出目前內容。','還原備份'))return;
-  for(const [path,blob]of newAssets){assets.set(path,blob);if(urls.has(path))URL.revokeObjectURL(urls.get(path));urls.set(path,URL.createObjectURL(blob));}
-  commit(()=>{state=data;ensureIds();activeAlbumId=state.albums[0]?._id;activePhotoId=null;selected.clear();});error();
- }catch(err){error('無法匯入備份：'+err.message);}finally{$('import-input').value='';}
+function el(tag, attrs = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'class') node.className = value;
+    else if (key === 'text') node.textContent = value;
+    else if (key.startsWith('on')) node.addEventListener(key.slice(2).toLowerCase(), value);
+    else if (value !== null && value !== undefined) node.setAttribute(key, value);
+  }
+  for (const child of children.flat()) {
+    if (child !== null && child !== undefined)
+      node.append(typeof child === 'string' ? document.createTextNode(child) : child);
+  }
+  return node;
+}
+function status(message, failed = false) {
+  $('save-status').textContent = message;
+  $('save-dot').classList.toggle('failed', failed);
+}
+function error(message = '') {
+  $('error').textContent = message;
+  if (message) $('error').scrollIntoView({ block: 'nearest' });
+}
+function friendly(e) {
+  const names = {
+    name: '網站名稱',
+    headline: '首頁主標',
+    intro: '首頁介紹',
+    subtitle: '英文副標',
+    heroAlt: '主圖描述',
+    about: '自我介紹',
+    email: 'Email',
+    'Instagram URL': 'Instagram 個人頁網址',
+    'album title': '相簿名稱',
+    description: '專案介紹',
+    category: '分類名稱',
+    'category english': '分類英文',
+  };
+  const key = e.message.replace(/^Invalid /, '');
+  return Object.hasOwn(names, key) ? '請檢查「' + names[key] + '」是否填寫完整、格式正確。' : e.message;
+}
+function ensureIds() {
+  for (const a of state.albums) {
+    a._id = crypto.randomUUID();
+    for (const p of a.photos) p._id = crypto.randomUUID();
+  }
+}
+function queueSave() {
+  clearTimeout(saveTimer);
+  if (savePaused) {
+    status('自動儲存已暫停，請先匯出備份', true);
+    return;
+  }
+  status('正在儲存草稿…');
+  saveTimer = setTimeout(() => {
+    const snapshot = clone(state),
+      referenced = new Set([
+        snapshot.site.hero,
+        ...snapshot.albums.flatMap((a) => [a.cover, ...a.photos.map((p) => p.image)]),
+      ]),
+      items = [...assets].filter(([path]) => referenced.has(path)),
+      version = revision;
+    saveChain = saveChain
+      .catch(() => {})
+      .then(async () => {
+        try {
+          await writeDraft({
+            version: 1,
+            state: snapshot,
+            assets: items,
+            savedAt: new Date().toISOString(),
+          });
+          savedRevision = version;
+          syncChannel?.postMessage({ sessionId });
+          if (revision === version) status('草稿已存至此裝置');
+        } catch (e) {
+          status('草稿未儲存，請匯出備份', true);
+          error('無法儲存草稿：' + e.message + '。請先匯出備份，避免關閉後遺失。');
+        }
+      });
+  }, 350);
+}
+function commit(change, group = '', inspect = true) {
+  const now = Date.now();
+  if (!group || group !== lastGroup || now - lastEdit > 650) {
+    history.push(clone(state));
+    if (history.length > 50) history.shift();
+  }
+  lastGroup = group;
+  lastEdit = now;
+  future = [];
+  change();
+  revision++;
+  queueSave();
+  render(inspect);
+}
+function undo(redo = false) {
+  const source = redo ? future : history,
+    target = redo ? history : future;
+  if (!source.length) return;
+  target.push(clone(state));
+  state = source.pop();
+  lastGroup = '';
+  if (!album()) activeAlbumId = state.albums[0]?._id;
+  selected = new Set([...selected].filter((id) => album()?.photos.some((p) => p._id === id)));
+  if (!activePhoto()) activePhotoId = null;
+  revision++;
+  queueSave();
+  render();
+}
+function updatePhoto(patch, group = '', inspect = false) {
+  const a = album(),
+    id = activePhotoId;
+  if (!a || !id) return;
+  commit(
+    () =>
+      Object.assign(
+        a.photos.find((p) => p._id === id),
+        patch,
+      ),
+    group ? id + '-' + group : '',
+    inspect,
+  );
+}
+const designer = initDesigner();
+const refreshQuick = quickControls(activePhoto, (patch) => updatePhoto(patch, Object.keys(patch)[0]));
+const homePanel = setupHome({
+  get: () => state,
+  edit: commit,
+  upload: uploadHero,
+  pick: setHero,
+  openAlbum,
+  imageURL,
+});
+function openAlbum(a) {
+  if (busy) return;
+  lastGroup = '';
+  mode = 'board';
+  activeAlbumId = a._id;
+  activePhotoId = null;
+  selected.clear();
+  render();
+  document.querySelector('.editor-main').scrollTop = 0;
+}
+function showHome() {
+  if (!state || busy) return;
+  mode = 'home';
+  selected.clear();
+  activePhotoId = null;
+  render();
+  document.querySelector('.editor-main').scrollTop = 0;
+  document.querySelector('.inspector').scrollTop = 0;
+}
+$('home-mode').onclick = showHome;
+$('back-board').onclick = () => {
+  mode = 'board';
+  render();
 };
-$('export').onclick=async()=>{if(!state||busy)return;const button=$('export');button.disabled=true;error();try{const entries=[],data=clone(state);for(const a of data.albums){delete a._id;a.coverAlt=a.coverAlt?.trim()||a.title;for(const p of a.photos){delete p._id;if(!p.alt.trim())p.alt=a.title;}entries.push({name:'content/albums/'+a.slug+'.json',data:JSON.stringify(a,null,2)+'\n'});}entries.push({name:'content/site.json',data:JSON.stringify(data.site,null,2)+'\n'});const used=new Set([data.site.hero,...data.albums.flatMap(a=>[a.cover,...a.photos.map(p=>p.image)])]);for(const path of used)if(assets.has(path))entries.push({name:'public/'+path,data:assets.get(path)});entries.push({name:'studio-manifest.json',data:JSON.stringify({version:1,exportedAt:new Date().toISOString(),albums:data.albums.map(a=>a.slug),source:'4100E020/photography-portfolio',note:'This is a draft content backup. Replace the content/albums directory as a set to preserve deletions; it is not a published website.'},null,2)});entries.push({name:'如何使用.txt',data:'這是視覺工作室的草稿備份，不是公開網站。\n可交給 Codex 協助發佈到 photography-portfolio 儲存庫。\n相簿資料夾應以此匯出的完整清單取代，才能套用刪除相簿的操作。\n新照片位於 public/uploads；既有圖片仍引用原儲存庫。\n'});const zip=await createZip(entries),url=URL.createObjectURL(zip),a=el('a',{href:url,download:'photography-content-'+new Intl.DateTimeFormat('sv-SE').format(new Date())+'.zip'});document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);$('export-dialog').showModal();}catch(e){error('匯出失敗：'+e.message);}finally{button.disabled=false;}};
-window.addEventListener('keydown',e=>{if(document.querySelector('dialog[open]'))return;const input=/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'');if(!input&&(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey);}});window.addEventListener('beforeunload',e=>{if(busy||revision!==savedRevision){e.preventDefault();e.returnValue='';}});
-async function init(){try{try{remoteImages=await fetch('./image-manifest.json').then(r=>r.ok?r.json():{});}catch{}let draft;try{draft=await readDraft();}catch(e){error('無法開啟本機草稿儲存空間。編輯後請匯出備份：'+e.message);}if(draft?.version===1&&draft.state?.site&&Array.isArray(draft.state.albums)){state=draft.state;assets=new Map(draft.assets||[]);for(const [path,blob]of assets)urls.set(path,URL.createObjectURL(blob));status('已還原此裝置草稿');}else{const r=await fetch('./demo.json',{cache:'no-store'});if(!r.ok)throw new Error('無法載入網站資料');state=await r.json();status('已載入網站內容');}ensureIds();activeAlbumId=state.albums[0]?._id;render();}catch(e){status('無法開啟工作室',true);error(e.message);}}
+function setHero(p) {
+  commit(() =>
+    Object.assign(state.site, {
+      hero: p.image,
+      heroAlt: p.alt || state.site.name,
+      heroPosition: p.position || '50% 50%',
+      heroZoom: p.zoom || 100,
+    }),
+  );
+}
+async function uploadHero(file) {
+  if (busy) return;
+  busy = true;
+  error();
+  render(false);
+  try {
+    const blob = await preparePhoto(file),
+      image = 'uploads/' + crypto.randomUUID() + '.' + imageExtension(blob.type);
+    assets.set(image, blob);
+    urls.set(image, URL.createObjectURL(blob));
+    setHero({ image, alt: file.name.replace(/\.[^.]+$/, '') });
+  } catch (e) {
+    error('主圖上傳失敗 · ' + e.message);
+  } finally {
+    busy = false;
+    render();
+  }
+}
+function editPhoto(p, frameOnly = false) {
+  if (!p || busy) return;
+  if (!selected.has(p._id)) selected = new Set([p._id]);
+  activePhotoId = p._id;
+  render(true, false);
+  const targets = album().photos.filter((item) => selected.has(item._id));
+  designer({
+    photo: p,
+    url: imageURL(p.image),
+    background: galleryOptions(album()).background,
+    count: targets.length,
+    frameOnly,
+    save: (patch, all) =>
+      commit(() => {
+        for (const target of all ? targets : [p]) Object.assign(target, patch);
+      }),
+  });
+}
+$('batch-frame').onclick = () =>
+  editPhoto(
+    album().photos.find((p) => selected.has(p._id)),
+    true,
+  );
+$('design-photo').onclick = () => editPhoto(activePhoto());
+$('set-hero').onclick = () => {
+  const p = activePhoto();
+  if (p) {
+    setHero(p);
+    showHome();
+  }
+};
+function render(inspect = true, updateFrame = true) {
+  if (!state) return;
+  renderAlbums();
+  const a = album(),
+    isHome = mode === 'home';
+  document.body.dataset.mode = mode;
+  $('home-mode').setAttribute('aria-pressed', isHome);
+  $('home-inspector').hidden = !isHome;
+  $('back-board').hidden = !isHome;
+  for (const id of ['album-details', 'album-controls', 'upload', 'view-board', 'view-preview'])
+    $(id).hidden = isHome;
+  $('hero-upload').disabled = busy;
+  $('canvas-hint').textContent = isHome
+    ? '點預覽中的文字或主圖即可編輯。點作品卡片進入相簿。'
+    : mode === 'preview'
+      ? '點預覽中的照片即可編輯。'
+      : '拖曳 ⠿ 排序，按「編輯」調整裁切、尺寸與邊框。';
+  $('album-title').textContent = isHome ? '首頁編輯' : a?.title || '建立你的第一本相簿';
+  $('photo-count').textContent = isHome
+    ? `發佈預覽 · ${state.albums.filter((a) => a.published).length} 本公開相簿`
+    : `${a?.photos.length || 0} 張照片 · ${selected.size} 張選取`;
+  $('undo').disabled = !history.length || busy;
+  $('redo').disabled = !future.length || busy;
+  for (const id of ['add-album', 'export', 'import', 'site-settings', 'home-mode'])
+    $(id).disabled = busy;
+  for (const id of [
+    'upload',
+    'album-details',
+    'gallery-layout',
+    'gallery-columns',
+    'gallery-gap',
+    'gallery-background',
+  ])
+    $(id).disabled = !a || busy;
+  const options = galleryOptions(a);
+  $('grid-tip').hidden =
+    isHome || options.layout !== 'grid' || !a?.photos.some((p) => p.span === 'wide');
+  $('gallery-columns').disabled = !a || busy || options.layout === 'stack';
+  $('gallery-layout').value = options.layout;
+  $('gallery-columns').value = options.columns;
+  $('gallery-gap').value = options.gap;
+  $('gap-value').textContent = options.gap + 'px';
+  $('gallery-background').value = options.background;
+  $('photo-board').hidden = mode !== 'board';
+  $('preview-wrap').hidden = mode === 'board';
+  $('device-control').hidden = mode === 'board';
+  $('empty-board').hidden = mode !== 'board' || !!a?.photos.length;
+  $('selection-bar').hidden = isHome || !selected.size;
+  $('selected-count').textContent = `已選 ${selected.size} 張`;
+  $('view-board').classList.toggle('selected', mode === 'board');
+  $('view-preview').classList.toggle('selected', mode === 'preview');
+  $('view-board').setAttribute('aria-pressed', mode === 'board');
+  $('view-preview').setAttribute('aria-pressed', mode === 'preview');
+  if (mode === 'board') renderBoard();
+  else if (updateFrame) renderPreview();
+  if (isHome) {
+    $('inspector-empty').hidden = true;
+    $('photo-inspector').hidden = true;
+    if (inspect) homePanel.refresh();
+  } else if (inspect) renderInspector();
+}
+function renderAlbums() {
+  const query = $('album-search').value.trim().toLowerCase();
+  const nav = $('album-list'),
+    scroll = nav.scrollLeft;
+  nav.replaceChildren();
+  for (const a of ordered(state.albums)) {
+    const category = state.site.categories.find((c) => c.id === a.category)?.name || '';
+    if (query && !`${a.title} ${category}`.toLowerCase().includes(query)) continue;
+    const button = el('button', {
+      class: 'album-item' + (mode !== 'home' && a._id === activeAlbumId ? ' active' : ''),
+      'aria-label': a.title,
+      'aria-current': mode !== 'home' && a._id === activeAlbumId ? 'true' : 'false',
+      onclick: () => openAlbum(a),
+    });
+    button.disabled = busy;
+    if (a.cover) button.append(el('img', { src: imageURL(a.cover), alt: '', loading: 'lazy' }));
+    button.append(
+      el(
+        'span',
+        {},
+        el('b', { text: a.title }),
+        el('small', { text: `${category} · ${a.photos.length} 張${a.published ? '' : ' · 草稿'}` }),
+      ),
+    );
+    nav.append(button);
+  }
+  nav.scrollLeft = scroll;
+  if (!nav.children.length) nav.append(el('p', { text: '沒有符合的相簿', class: 'field-hint' }));
+}
+function selectPhoto(id, event = {}) {
+  lastGroup = '';
+  const photos = album()?.photos || [];
+  if (event.shiftKey && activePhotoId) {
+    const from = photos.findIndex((p) => p._id === activePhotoId),
+      to = photos.findIndex((p) => p._id === id);
+    for (const p of photos.slice(Math.min(from, to), Math.max(from, to) + 1)) selected.add(p._id);
+  } else if (event.ctrlKey || event.metaKey) {
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+  } else {
+    selected = new Set([id]);
+  }
+  activePhotoId = selected.has(id) ? id : [...selected].at(-1) || null;
+  render();
+}
+function movePhoto(id, target) {
+  const a = album(),
+    from = a.photos.findIndex((p) => p._id === id);
+  if (from < 0 || target < 0 || target >= a.photos.length || from === target) return;
+  commit(() => {
+    const [p] = a.photos.splice(from, 1);
+    a.photos.splice(target, 0, p);
+  });
+}
+function renderBoard() {
+  const board = $('photo-board');
+  board.replaceChildren();
+  const a = album();
+  if (!a) return;
+  for (const [index, p] of a.photos.entries()) {
+    const tile = el('article', {
+      class: 'photo-tile' + (selected.has(p._id) ? ' active' : ''),
+      tabindex: '0',
+      draggable: 'true',
+      'aria-label': `照片 ${index + 1}：${p.alt}`,
+      'data-photo-id': p._id,
+      onclick: (e) => {
+        selectPhoto(p._id, e);
+        if (matchMedia('(max-width:850px)').matches && !e.shiftKey && !e.metaKey && !e.ctrlKey)
+          editPhoto(p);
+      },
+      onkeydown: (e) => {
+        if (e.target === tile && (e.key === 'Enter' || e.key === ' ')) {
+          e.preventDefault();
+          selectPhoto(p._id, e);
+        }
+      },
+      ondragstart: (e) => {
+        e.dataTransfer.setData('text/x-frame-photo', p._id);
+        e.dataTransfer.effectAllowed = 'move';
+      },
+      ondragover: (e) => {
+        if (e.dataTransfer.types.includes('text/x-frame-photo')) {
+          e.preventDefault();
+          tile.classList.add('drag-target');
+        }
+      },
+      ondragleave: () => tile.classList.remove('drag-target'),
+      ondrop: (e) => {
+        const id = e.dataTransfer.getData('text/x-frame-photo');
+        if (id) {
+          e.preventDefault();
+          e.stopPropagation();
+          movePhoto(id, index);
+        }
+      },
+    });
+    const checkbox = el('input', { type: 'checkbox', 'aria-label': `選取照片 ${index + 1}` });
+    checkbox.checked = selected.has(p._id);
+    checkbox.addEventListener('click', (e) => {
+      e.stopPropagation();
+      selected.has(p._id) ? selected.delete(p._id) : selected.add(p._id);
+      activePhotoId = selected.has(p._id) ? p._id : [...selected].at(-1) || null;
+      render();
+    });
+    const image = el('div', { class: 'tile-image', 'data-background': galleryOptions(a).background });
+    const sample = el('div', { class: 'tile-sample', style: photoStyle(p) });
+    sample.innerHTML = photoMarkup(
+      p,
+      `<img loading="lazy" alt="${esc(p.alt)}" src="${esc(imageURL(p.image))}">`,
+    );
+    image.append(
+      sample,
+      el('label', { class: 'tile-select', onclick: (e) => e.stopPropagation() }, checkbox),
+    );
+    if (a.cover === p.image) image.append(el('span', { class: 'tile-cover', text: '封面' }));
+    const edit = el('button', {
+      class: 'edit-tile',
+      text: '編輯',
+      'aria-label': '編輯照片 ' + (index + 1),
+      onclick: (e) => {
+        e.stopPropagation();
+        editPhoto(p);
+      },
+    });
+    const before = el('button', {
+      'aria-label': `將照片 ${index + 1} 前移`,
+      text: '←',
+      onclick: (e) => {
+        e.stopPropagation();
+        movePhoto(p._id, index - 1);
+      },
+    });
+    before.disabled = index === 0;
+    const after = el('button', {
+      'aria-label': `將照片 ${index + 1} 後移`,
+      text: '→',
+      onclick: (e) => {
+        e.stopPropagation();
+        movePhoto(p._id, index + 1);
+      },
+    });
+    after.disabled = index === a.photos.length - 1;
+    const handle = el('button', {
+      class: 'drag-handle',
+      text: '⠿',
+      'aria-label': `拖曳移動照片 ${index + 1}`,
+      onclick: (e) => e.stopPropagation(),
+    });
+    let destination = null;
+    handle.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      destination = null;
+      handle.setPointerCapture(e.pointerId);
+      tile.classList.add('pointer-dragging');
+    });
+    handle.addEventListener('pointermove', (e) => {
+      if (!handle.hasPointerCapture(e.pointerId)) return;
+      const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('.photo-tile');
+      document.querySelectorAll('.pointer-target').forEach((n) => n.classList.remove('pointer-target'));
+      if (target && target !== tile) {
+        target.classList.add('pointer-target');
+        destination = target.dataset.photoId;
+      } else destination = null;
+    });
+    const endDrag = (e) => {
+      if (!handle.hasPointerCapture(e.pointerId)) return;
+      handle.releasePointerCapture(e.pointerId);
+      document
+        .querySelectorAll('.pointer-target,.pointer-dragging')
+        .forEach((n) => n.classList.remove('pointer-target', 'pointer-dragging'));
+      if (destination && e.type === 'pointerup') {
+        const target = a.photos.findIndex((x) => x._id === destination);
+        movePhoto(p._id, target);
+      }
+      destination = null;
+    };
+    handle.addEventListener('pointerup', endDrag);
+    handle.addEventListener('pointercancel', endDrag);
+    tile.append(
+      image,
+      el(
+        'div',
+        { class: 'tile-meta' },
+        el('span', { text: p.alt || '未命名照片' }),
+        el('small', {
+          text:
+            (p.width || 100) +
+            '%' +
+            (p.span === 'wide' && galleryOptions(a).layout === 'editorial' ? ' · 整列' : ''),
+        }),
+      ),
+      el('div', { class: 'tile-order' }, edit, el('div', {}, handle, before, after)),
+    );
+    board.append(tile);
+  }
+}
+function renderInspector() {
+  const p = activePhoto();
+  $('inspector-empty').hidden = !!p;
+  $('photo-inspector').hidden = !p;
+  if (!p) return;
+  $('photo-index').textContent = `${album().photos.indexOf(p) + 1} / ${album().photos.length}`;
+  $('photo-alt').value = p.alt || '';
+  $('photo-caption').value = p.caption || '';
+  $('photo-span').value = p.span || 'normal';
+  refreshQuick();
+  const grid = galleryOptions(album()).layout === 'grid',
+    wide = p.span === 'wide';
+  $('span-tip').textContent =
+    grid && wide
+      ? '網格會等寬排列。切換「自由跨欄」即可顯示整列。'
+      : grid
+        ? '選擇整列時，相簿會切換為自由跨欄。'
+        : '';
+  $('set-cover').textContent = album().cover === p.image ? '更新封面焦點' : '設為相簿封面';
+  $('move-before').disabled = album().photos.indexOf(p) === 0;
+  $('move-after').disabled = album().photos.indexOf(p) === album().photos.length - 1;
+}
+let previewMode = '',
+  pending;
+const frame = $('preview');
+const setDevice = () => {
+  $('device').value =
+    innerWidth <= 360 ? '344' : innerWidth <= 580 ? '375' : innerWidth <= 900 ? '768' : '1100';
+};
+setDevice();
+let autoDevice = true;
+window.addEventListener('resize', () => {
+  if (autoDevice) {
+    setDevice();
+    scheduleFit();
+  }
+});
+
+function renderPreview() {
+  const base = new URL('../', location.href).href.replace(/\/$/, '');
+  if (mode !== 'home' && !album()) {
+    frame.srcdoc = '';
+    previewMode = '';
+    return;
+  }
+  const html = (
+    mode === 'home'
+      ? home(state.site, ordered(state.albums.filter((a) => a.published)), base, imageURL)
+      : albumPage(state.site, album(), base, imageURL)
+  )
+    .replace(/<script[^>]*><\/script>/g, '')
+    .replaceAll('loading="lazy"', 'loading="eager"')
+    .replace(
+      '</head>',
+      '<style>body{overflow:hidden}html{scroll-behavior:auto}main :is(h1,h2,p,.hero-photo,.photo-open,.album-card):hover{outline:3px solid #86a579;cursor:pointer;outline-offset:3px}</style></head>',
+    );
+  const doc = frame.contentDocument;
+  if (previewMode !== mode || !doc?.querySelector('#main')) {
+    previewMode = mode;
+    frame.srcdoc = html;
+  } else {
+    const next = new DOMParser().parseFromString(html, 'text/html');
+    doc.documentElement.dataset.theme = state.site.theme;
+    doc.body.style.cssText = next.body.style.cssText;
+    doc.body.replaceChildren(...Array.from(next.body.childNodes, (node) => doc.importNode(node, true)));
+    scheduleFit();
+  }
+}
+function scheduleFit() {
+  cancelAnimationFrame(pending);
+  pending = requestAnimationFrame(fitPreview);
+}
+function fitPreview() {
+  const width = Number($('device').value),
+    available = $('preview-wrap').clientWidth;
+  if (!available) return;
+  const scale = Math.min(1, available / width);
+  frame.style.width = width + 'px';
+  frame.style.transform = `scale(${scale})`;
+  const height = Math.max(520, frame.contentDocument?.body?.offsetHeight || 520);
+  frame.style.height = height + 'px';
+  $('preview-wrap').style.height = height * scale + 'px';
+}
+frame.addEventListener('load', () => {
+  const doc = frame.contentDocument;
+  if (!doc) return;
+  scheduleFit();
+  doc.addEventListener('load', scheduleFit, true);
+  doc.addEventListener('click', (e) => {
+    e.preventDefault();
+    const target = e.target;
+    if (mode === 'preview') {
+      const btn = target.closest('[data-photo]');
+      if (btn) {
+        const photo = album()?.photos[Number(btn.dataset.photo)];
+        requestAnimationFrame(() => {
+          if (mode === 'preview' && album()?.photos.includes(photo)) editPhoto(photo);
+        });
+      }
+      return;
+    }
+    const card = target.closest('[data-slug]');
+    if (card) {
+      const a = state.albums.find((a) => a.slug === card.dataset.slug);
+      if (a) openAlbum(a);
+      return;
+    }
+    const layout = target.closest('button[data-layout]');
+    if (layout)
+      commit(() => {
+        state.site.layout = layout.dataset.layout;
+      });
+    if (target.closest('[data-filter],.services')) {
+      $('site-settings').click();
+      return;
+    }
+    const section = target.closest('section')?.id || 'hero';
+    const controls = {
+      h1: 'headline',
+      '.hero-intro': 'intro',
+      '.hero-link': 'heroLink',
+      '.hero-photo': 'heroLayout',
+      '.wordmark': 'name',
+      '.hero-copy .eyebrow': 'subtitle',
+      '#work h2': 'workTitle',
+      '.section-note': 'workNote',
+      '#about h2': 'aboutTitle',
+      '.about-copy': 'about',
+      '#contact h2': 'contactTitle',
+      '.contact-links': 'email',
+    };
+    const focus = Object.entries(controls).find(([sel]) => target.closest(sel))?.[1];
+    homePanel.showGroup(section, focus);
+  });
+});
+new ResizeObserver(scheduleFit).observe($('preview-wrap'));
+async function confirmRemove(title, copy, action = '確認移除') {
+  $('confirm-accept').textContent = action;
+  $('confirm-title').textContent = title;
+  $('confirm-copy').textContent = copy;
+  return await new Promise((resolve) => {
+    const dialog = $('confirm-dialog');
+    dialog.returnValue = 'cancel';
+    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'confirm'), { once: true });
+    dialog.showModal();
+  });
+}
+async function removePhotos(ids) {
+  if (!ids.size) return;
+  if (
+    !(await confirmRemove(
+      `移除 ${ids.size} 張照片？`,
+      '只會從目前相簿移除，原始檔案不受影響。移除後也可以按「復原」。',
+    ))
+  )
+    return;
+  commit(() => {
+    const a = album();
+    a.photos = a.photos.filter((p) => !ids.has(p._id));
+    if (!a.photos.length) a.published = false;
+    if (!a.photos.some((p) => p.image === a.cover)) {
+      a.cover = a.photos[0]?.image || 'assets/sample-city.svg';
+      a.coverAlt = a.photos[0]?.alt || a.title;
+    }
+    activePhotoId = null;
+    selected.clear();
+  });
+}
+async function preparePhoto(file) {
+  if (!['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(file.type))
+    throw new Error(`${file.name}：請使用 JPG、PNG、WebP 或 AVIF。`);
+  if (file.size > 12 * 1024 * 1024) throw new Error(`${file.name}：檔案超過 12 MB。`);
+  const bitmap = await createImageBitmap(file);
+  try {
+    if (bitmap.width * bitmap.height > 100000000) throw new Error(`${file.name}：圖片超過一億像素。`);
+    const scale = Math.min(1, 2400 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('瀏覽器無法處理圖片');
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await encodePhotoCanvas(canvas, { preserveAlpha: file.type !== 'image/jpeg' });
+    if (blob.size > 12 * 1024 * 1024) throw new Error('轉換後的圖片超過 12 MB，請先縮小圖片後重試。');
+    return blob;
+  } finally {
+    bitmap.close();
+  }
+}
+async function upload(files) {
+  if (!album() || busy || mode === 'home') return;
+  if (files.length > 50) {
+    error('一次最多加入 50 張照片，請分批上傳。');
+    return;
+  }
+  busy = true;
+  error();
+  render(false);
+  const ready = [],
+    failures = [],
+    albumId = activeAlbumId;
+  try {
+    for (const [i, file] of [...files].entries()) {
+      status(`正在處理照片 ${i + 1} / ${files.length}…`);
+      try {
+        const blob = await preparePhoto(file),
+          path = 'uploads/' + crypto.randomUUID() + '.' + imageExtension(blob.type);
+        assets.set(path, blob);
+        urls.set(path, URL.createObjectURL(blob));
+        ready.push({
+          _id: crypto.randomUUID(),
+          image: path,
+          alt: file.name.replace(/\.[^.]+$/, ''),
+          caption: '',
+          span: 'normal',
+          ratio: 'original',
+          position: '50% 50%',
+        });
+      } catch (e) {
+        failures.push(e.message.startsWith(file.name) ? e.message : file.name + '：' + e.message);
+      }
+    }
+    if (ready.length)
+      commit(() => {
+        const a = state.albums.find((a) => a._id === albumId);
+        if (a) {
+          const empty = !a.photos.length;
+          a.photos.push(...ready);
+          if (empty) {
+            a.cover = ready[0].image;
+            a.coverAlt = ready[0].alt;
+          }
+          selected = new Set(ready.map((p) => p._id));
+          activePhotoId = ready[0]._id;
+        }
+      });
+    else status('沒有加入照片', true);
+    if (failures.length) error(failures.join('\n'));
+  } finally {
+    busy = false;
+    $('upload-input').value = '';
+    render();
+  }
+}
+$('upload').addEventListener('click', () => $('upload-input').click());
+$('upload-input').addEventListener('change', (e) => upload([...e.target.files]));
+const drop = $('drop-zone');
+drop.addEventListener('dragover', (e) => {
+  if (e.dataTransfer.types.includes('Files')) {
+    e.preventDefault();
+    drop.classList.add('drag-over');
+  }
+});
+drop.addEventListener('dragleave', (e) => {
+  if (!drop.contains(e.relatedTarget)) drop.classList.remove('drag-over');
+});
+drop.addEventListener('drop', (e) => {
+  drop.classList.remove('drag-over');
+  if (e.dataTransfer.files.length) {
+    e.preventDefault();
+    if (mode === 'home') uploadHero(e.dataTransfer.files[0]);
+    else upload([...e.dataTransfer.files]);
+  }
+});
+window.addEventListener('dragover', (e) => {
+  if (e.dataTransfer.types.includes('Files')) e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  if (e.dataTransfer.files.length) e.preventDefault();
+});
+$('undo').onclick = () => undo();
+$('redo').onclick = () => undo(true);
+$('view-board').onclick = () => {
+  mode = 'board';
+  render();
+};
+$('view-preview').onclick = () => {
+  mode = 'preview';
+  render();
+};
+$('device').onchange = () => {
+  autoDevice = false;
+  fitPreview();
+};
+$('album-search').oninput = renderAlbums;
+for (const [id, key, type] of [
+  ['gallery-layout', 'galleryLayout', 'string'],
+  ['gallery-columns', 'galleryColumns', 'number'],
+  ['gallery-gap', 'galleryGap', 'number'],
+  ['gallery-background', 'galleryBackground', 'string'],
+])
+  $(id).addEventListener(id === 'gallery-gap' ? 'input' : 'change', () =>
+    commit(() => {
+      album()[key] = type === 'number' ? Number($(id).value) : $(id).value;
+    }, id),
+  );
+$('photo-alt').oninput = () => updatePhoto({ alt: $('photo-alt').value }, 'alt');
+$('photo-caption').oninput = () => updatePhoto({ caption: $('photo-caption').value }, 'caption');
+$('use-span').onclick = () =>
+  commit(() => {
+    album().galleryLayout = 'editorial';
+  });
+function setSpan(photos, span) {
+  commit(() => {
+    if (span === 'wide' && album().galleryLayout === 'grid') album().galleryLayout = 'editorial';
+    for (const p of photos) p.span = span;
+  });
+}
+$('photo-span').onchange = () => setSpan([activePhoto()], $('photo-span').value);
+$('move-before').onclick = () => movePhoto(activePhotoId, album().photos.indexOf(activePhoto()) - 1);
+$('move-after').onclick = () => movePhoto(activePhotoId, album().photos.indexOf(activePhoto()) + 1);
+$('duplicate-photo').onclick = () => {
+  if (!activePhoto()) return;
+  commit(() => {
+    const a = album(),
+      index = a.photos.indexOf(activePhoto()),
+      p = { ...clone(activePhoto()), _id: crypto.randomUUID() };
+    a.photos.splice(index + 1, 0, p);
+    activePhotoId = p._id;
+    selected = new Set([p._id]);
+  });
+};
+$('remove-photo').onclick = () => removePhotos(new Set([activePhotoId]));
+$('remove-selected').onclick = () => removePhotos(new Set(selected));
+$('set-cover').onclick = () => {
+  const p = activePhoto();
+  if (p)
+    commit(() => {
+      Object.assign(album(), {
+        cover: p.image,
+        coverAlt: p.alt,
+        coverPosition: p.position || '50% 50%',
+      });
+    });
+};
+$('select-all').onclick = () => {
+  selected = new Set(album().photos.map((p) => p._id));
+  activePhotoId ||= [...selected][0];
+  render();
+};
+$('clear-selection').onclick = () => {
+  selected.clear();
+  activePhotoId = null;
+  render();
+};
+for (const [id, span] of [
+  ['batch-wide', 'wide'],
+  ['batch-normal', 'normal'],
+])
+  $(id).onclick = () =>
+    setSpan(
+      album().photos.filter((p) => selected.has(p._id)),
+      span,
+    );
+$('add-album').onclick = () => {
+  mode = 'board';
+  const id = crypto.randomUUID();
+  commit(() => {
+    state.albums.push({
+      _id: id,
+      slug: 'project-' + id.slice(0, 8),
+      title: '新的攝影專案',
+      category: state.site.categories[0].id,
+      label: 'PHOTOGRAPHY PROJECT',
+      year: String(new Date().getFullYear()),
+      description: '寫下這次拍攝的故事與概念。',
+      cover: 'assets/sample-city.svg',
+      coverAlt: '新的攝影專案封面',
+      coverPosition: '50% 50%',
+      span: 'normal',
+      published: false,
+      order: state.albums.length + 1,
+      photos: [],
+      galleryLayout: 'editorial',
+      galleryColumns: 2,
+      galleryGap: 24,
+      galleryBackground: 'paper',
+    });
+    activeAlbumId = id;
+    activePhotoId = null;
+    selected.clear();
+  });
+  openDetails();
+};
+function openDetails() {
+  const a = album();
+  if (!a) return;
+  const form = $('details-form');
+  for (const key of ['title', 'slug', 'year', 'label', 'description', 'coverAlt', 'order', 'span'])
+    form.elements[key].value = a[key] ?? '';
+  const select = form.elements.category;
+  select.replaceChildren(
+    ...state.site.categories.map((c) => el('option', { value: c.id, text: c.name })),
+  );
+  select.value = a.category;
+  form.elements.published.checked = a.published;
+  form.elements.published.disabled = !a.photos.length;
+  $('details-dialog').showModal();
+}
+$('album-details').onclick = openDetails;
+$('details-form').onsubmit = (e) => {
+  e.preventDefault();
+  const form = e.currentTarget,
+    data = Object.fromEntries(new FormData(form));
+  if (state.albums.some((a) => a._id !== activeAlbumId && a.slug === data.slug)) {
+    form.elements.slug.setCustomValidity('另一個相簿已使用這個網址');
+    form.elements.slug.reportValidity();
+    return;
+  }
+  data.order = Number(data.order);
+  data.published = form.elements.published.checked;
+  commit(() => Object.assign(album(), data));
+  $('details-dialog').close();
+};
+$('details-form').elements.slug.oninput = (e) => e.target.setCustomValidity('');
+$('delete-album').onclick = async () => {
+  const a = album();
+  if (
+    !(await confirmRemove(
+      `刪除「${a.title}」？`,
+      '相簿與其中的編排會從草稿移除。公開網站不受影響，也可以按復原。',
+    ))
+  )
+    return;
+  commit(() => {
+    state.albums = state.albums.filter((x) => x._id !== a._id);
+    activeAlbumId = state.albums[0]?._id;
+    activePhotoId = null;
+    selected.clear();
+  });
+  $('details-dialog').close();
+};
+let categoryDraft = [];
+function renderCategories() {
+  const root = $('category-editor');
+  root.replaceChildren();
+  for (const [i, c] of categoryDraft.entries()) {
+    const name = el('input', {
+      value: c.name,
+      'aria-label': `分類 ${i + 1} 名稱`,
+      required: 'required',
+      maxlength: '80',
+      oninput: (e) => {
+        c.name = e.target.value;
+      },
+    });
+    const english = el('input', {
+      value: c.english,
+      'aria-label': `分類 ${i + 1} 英文`,
+      required: 'required',
+      maxlength: '80',
+      oninput: (e) => {
+        c.english = e.target.value;
+      },
+    });
+    root.append(
+      el(
+        'div',
+        { class: 'category-row' },
+        name,
+        english,
+        el('button', {
+          type: 'button',
+          text: '×',
+          'aria-label': `移除分類 ${c.name}`,
+          onclick: () => {
+            if (state.albums.some((a) => a.category === c.id)) {
+              $('category-error').textContent = '這個分類還有相簿，請先將相簿移到其他分類。';
+              return;
+            }
+            if (categoryDraft.length === 1) {
+              $('category-error').textContent = '至少保留一個攝影分類。';
+              return;
+            }
+            categoryDraft.splice(i, 1);
+            renderCategories();
+          },
+        }),
+        el('small', { text: '分類代碼：' + c.id }),
+      ),
+    );
+  }
+}
+$('site-settings').onclick = () => {
+  const form = $('site-form');
+  for (const key of ['name', 'headline', 'intro']) form.elements[key].value = state.site[key] || '';
+  categoryDraft = clone(state.site.categories);
+  $('category-error').textContent = '';
+  renderCategories();
+  $('site-dialog').showModal();
+};
+$('add-category').onclick = () => {
+  categoryDraft.push({
+    id: 'category-' + crypto.randomUUID().slice(0, 8),
+    name: '新攝影分類',
+    english: 'New category',
+  });
+  renderCategories();
+};
+$('site-form').onsubmit = (e) => {
+  e.preventDefault();
+  const data = Object.fromEntries(new FormData(e.currentTarget));
+  commit(() => {
+    Object.assign(state.site, data);
+    state.site.categories = clone(categoryDraft);
+  });
+  $('site-dialog').close();
+};
+document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => $(b.dataset.close).close()));
+$('import').onclick = () => $('import-input').click();
+$('import-input').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file || busy) return;
+  try {
+    const entries = await readZip(file),
+      decoder = new TextDecoder();
+    const json = (name) => {
+      const entry = entries.find((e) => e.name === name);
+      if (!entry) throw new Error('備份缺少 ' + name);
+      return JSON.parse(decoder.decode(entry.data));
+    };
+    const manifest = json('studio-manifest.json');
+    if (
+      manifest.version !== 1 ||
+      !Array.isArray(manifest.albums) ||
+      manifest.albums.some((s) => !/^[-a-z0-9]+$/.test(s))
+    )
+      throw new Error('無效的備份清單');
+    const data = {
+      site: json('content/site.json'),
+      albums: manifest.albums.map((s) => json('content/albums/' + s + '.json')),
+    };
+    validate(data.site, data.albums);
+    const newAssets = [];
+    for (const entry of entries)
+      if (entry.name.startsWith('public/uploads/')) {
+        const type = uploadedImageType(entry.name);
+        if (entry.data.length > 12 * 1024 * 1024) throw new Error('備份圖片超過 12 MB');
+        newAssets.push([entry.name.slice(7), new Blob([entry.data], { type })]);
+      }
+    const included = new Set(newAssets.map(([path]) => path));
+    for (const path of [
+      data.site.hero,
+      ...data.albums.flatMap((a) => [a.cover, ...a.photos.map((p) => p.image)]),
+    ]) {
+      if (path.startsWith('uploads/') && !included.has(path) && !remoteImages[path])
+        throw new Error('備份缺少照片 ' + path);
+    }
+    if (
+      !(await confirmRemove(
+        '以備份還原工作室？',
+        '目前編排會被備份取代。你仍可按「復原」回到原版本；建議先匯出目前內容。',
+        '還原備份',
+      ))
+    )
+      return;
+    for (const [path, blob] of newAssets) {
+      assets.set(path, blob);
+      if (urls.has(path)) URL.revokeObjectURL(urls.get(path));
+      urls.set(path, URL.createObjectURL(blob));
+    }
+    commit(() => {
+      mode = 'board';
+      state = data;
+      ensureIds();
+      activeAlbumId = (state.albums.find((a) => !a.published && a.photos.length) || state.albums[0])
+        ?._id;
+      activePhotoId = null;
+      selected.clear();
+    });
+    error();
+  } catch (err) {
+    error('無法匯入備份：' + err.message);
+  } finally {
+    $('import-input').value = '';
+  }
+};
+$('export').onclick = async () => {
+  if (!state || busy) return;
+  const button = $('export');
+  button.disabled = true;
+  error();
+  try {
+    const entries = [],
+      data = clone(state);
+    for (const a of data.albums) {
+      delete a._id;
+      a.coverAlt = a.coverAlt?.trim() || a.title;
+      for (const p of a.photos) {
+        delete p._id;
+        if (!p.alt.trim()) p.alt = a.title;
+      }
+      entries.push({
+        name: 'content/albums/' + a.slug + '.json',
+        data: JSON.stringify(a, null, 2) + '\n',
+      });
+    }
+    validate(data.site, data.albums);
+    entries.push({ name: 'content/site.json', data: JSON.stringify(data.site, null, 2) + '\n' });
+    const used = new Set([
+      data.site.hero,
+      ...data.albums.flatMap((a) => [a.cover, ...a.photos.map((p) => p.image)]),
+    ]);
+    for (const path of used)
+      if (assets.has(path)) entries.push({ name: 'public/' + path, data: assets.get(path) });
+    entries.push({
+      name: 'studio-manifest.json',
+      data: JSON.stringify(
+        {
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          albums: data.albums.map((a) => a.slug),
+          source: '4100E020/photography-portfolio',
+          note: 'This is a draft content backup. Replace the content/albums directory as a set to preserve deletions; it is not a published website.',
+        },
+        null,
+        2,
+      ),
+    });
+    entries.push({
+      name: '如何使用.txt',
+      data: '這是視覺工作室的草稿備份，不是公開網站。\n可交給 Codex 協助發佈到 photography-portfolio 儲存庫。\n相簿資料夾應以此匯出的完整清單取代，才能套用刪除相簿的操作。\n新照片位於 public/uploads；既有圖片仍引用原儲存庫。\n',
+    });
+    const zip = await createZip(entries);
+    if (zip.size > 250 * 1024 * 1024 || entries.length > 5000)
+      error('備份超過工作室匯入上限。請保留 ZIP，需手動還原。');
+    const url = URL.createObjectURL(zip),
+      a = el('a', {
+        href: url,
+        download: 'photography-content-' + new Intl.DateTimeFormat('sv-SE').format(new Date()) + '.zip',
+      });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    $('export-dialog').showModal();
+  } catch (e) {
+    error('匯出失敗 · ' + friendly(e));
+  } finally {
+    button.disabled = false;
+  }
+};
+window.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
+  const input = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+  if (!input && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    e.preventDefault();
+    undo(e.shiftKey);
+  }
+});
+window.addEventListener('beforeunload', (e) => {
+  if (busy || revision !== savedRevision) {
+    e.preventDefault();
+    e.returnValue = '';
+  }
+});
+async function init() {
+  try {
+    try {
+      remoteImages = await fetch('./image-manifest.json').then((r) => (r.ok ? r.json() : {}));
+    } catch {}
+    let draft;
+    try {
+      draft = await readDraft();
+    } catch (e) {
+      error('無法開啟本機草稿儲存空間。編輯後請匯出備份：' + e.message);
+    }
+    if (draft?.version === 1 && draft.state?.site && Array.isArray(draft.state.albums)) {
+      state = draft.state;
+      assets = new Map(draft.assets || []);
+      for (const [path, blob] of assets) urls.set(path, URL.createObjectURL(blob));
+      status('已還原此裝置草稿');
+    } else {
+      const r = await fetch('./demo.json', { cache: 'no-store' });
+      if (!r.ok) throw new Error('無法載入網站資料');
+      state = await r.json();
+      status('已載入網站內容');
+    }
+    ensureIds();
+    activeAlbumId = (state.albums.find((a) => !a.published && a.photos.length) || state.albums[0])?._id;
+    render();
+  } catch (e) {
+    status('無法開啟工作室', true);
+    error(e.message);
+  }
+}
 init();

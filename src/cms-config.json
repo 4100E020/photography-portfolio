@@ -198,6 +198,91 @@
                   }
                 ]
               }
+            },
+            {
+              "name": "heroLayout",
+              "label": "主圖版型",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "左文右圖",
+                  "value": "split"
+                },
+                {
+                  "label": "左圖右文",
+                  "value": "reverse"
+                },
+                {
+                  "label": "滿版橫幅",
+                  "value": "banner"
+                }
+              ],
+              "default": "split",
+              "required": false
+            },
+            {
+              "name": "heroZoom",
+              "label": "主圖放大 %",
+              "widget": "number",
+              "value_type": "int",
+              "default": 100,
+              "min": 100,
+              "max": 400,
+              "required": false
+            },
+            {
+              "name": "workTitle",
+              "label": "作品標題",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "workNote",
+              "label": "作品簡介",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "aboutTitle",
+              "label": "關於標題",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "contactTitle",
+              "label": "合作標題",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "heroCaption",
+              "label": "主圖圖說",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "heroLink",
+              "label": "作品按鈕",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "heroMeta",
+              "label": "主視覺左下文字",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "heroLabel",
+              "label": "主視覺右下文字",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "contactLink",
+              "label": "聯絡按鈕",
+              "widget": "text",
+              "required": false
             }
           ]
         }
@@ -451,6 +536,22 @@
                 {
                   "label": "寬景 16:9",
                   "value": "cinema"
+                },
+                {
+                  "label": "4:5",
+                  "value": "social"
+                },
+                {
+                  "label": "4:3",
+                  "value": "classic"
+                },
+                {
+                  "label": "9:16",
+                  "value": "vertical"
+                },
+                {
+                  "label": "自訂",
+                  "value": "custom"
                 }
               ],
               "default": "original",
@@ -465,6 +566,97 @@
                 "^(100|[0-9]{1,2})% (100|[0-9]{1,2})%$",
                 "請輸入 0–100% 的水平與垂直位置"
               ],
+              "required": false
+            },
+            {
+              "name": "frame",
+              "label": "邊框",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "無框",
+                  "value": "none"
+                },
+                {
+                  "label": "白框",
+                  "value": "white"
+                },
+                {
+                  "label": "黑框",
+                  "value": "black"
+                }
+              ],
+              "default": "none",
+              "required": false
+            },
+            {
+              "name": "frameSize",
+              "label": "邊框粗細 px",
+              "widget": "number",
+              "value_type": "int",
+              "default": 12,
+              "min": 0,
+              "max": 80,
+              "required": false
+            },
+            {
+              "name": "ratioW",
+              "label": "自訂比例 · 寬",
+              "widget": "number",
+              "value_type": "int",
+              "default": 4,
+              "min": 1,
+              "max": 100,
+              "required": false
+            },
+            {
+              "name": "ratioH",
+              "label": "自訂比例 · 高",
+              "widget": "number",
+              "value_type": "int",
+              "default": 5,
+              "min": 1,
+              "max": 100,
+              "required": false
+            },
+            {
+              "name": "zoom",
+              "label": "裁切放大 %",
+              "widget": "number",
+              "value_type": "int",
+              "default": 100,
+              "min": 100,
+              "max": 400,
+              "required": false
+            },
+            {
+              "name": "width",
+              "label": "版面寬度 %",
+              "widget": "number",
+              "value_type": "int",
+              "default": 100,
+              "min": 20,
+              "max": 100,
+              "required": false
+            },
+            {
+              "name": "align",
+              "label": "左右位置 %",
+              "widget": "number",
+              "value_type": "int",
+              "default": 50,
+              "min": 0,
+              "max": 100,
+              "required": false
+            },
+            {
+              "name": "offset",
+              "label": "頂部留白 px",
+              "widget": "number",
+              "value_type": "int",
+              "default": 0,
+              "min": 0,
+              "max": 240,
               "required": false
             }
           ]
