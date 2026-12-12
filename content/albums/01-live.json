@@ -1,0 +1,22 @@
+{
+  "slug": "01-live",
+  "title": "夜色中的共鳴",
+  "category": "events",
+  "label": "LIVE / MUSIC",
+  "year": "2026",
+  "description": "這是一個示意相簿。你可以在後台更換封面、新增照片，並寫下拍攝背景、需求與影像概念。",
+  "cover": "assets/sample-event.svg",
+  "coverAlt": "夜色中的共鳴的示意圖片，非實際攝影作品",
+  "coverPosition": "50% 50%",
+  "span": "wide",
+  "published": true,
+  "order": 1,
+  "photos": [
+    {
+      "image": "assets/sample-event.svg",
+      "alt": "夜色中的共鳴示意圖片",
+      "caption": "版型示意，請替換成你的攝影作品。",
+      "span": "wide"
+    }
+  ]
+}

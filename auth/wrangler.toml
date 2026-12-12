@@ -1,0 +1,11 @@
+name = "photography-portfolio-auth"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+
+[vars]
+ADMIN_ORIGIN = "https://REPLACE_OWNER.github.io"
+GITHUB_REPO = "REPLACE_OWNER/REPLACE_REPO"
+GITHUB_CLIENT_ID = "REPLACE_OAUTH_CLIENT_ID"
+# Use public_repo for a public repository; set repo only for a private repository.
+GITHUB_SCOPE = "public_repo"
+# Store GITHUB_CLIENT_SECRET with: wrangler secret put GITHUB_CLIENT_SECRET

@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,readdir} from 'node:fs/promises';
+import {validate,assetURL,basePath,escapeHTML} from '../src/model.mjs';
+import {home,album} from '../src/templates.mjs';
+const read=async p=>JSON.parse(await readFile(new URL(p,import.meta.url),'utf8'));
+const site=await read('../content/site.json');
+const albums=await Promise.all((await readdir(new URL('../content/albums',import.meta.url))).filter(f=>f.endsWith('.json')).map(f=>read('../content/albums/'+f)));
+test('content is valid; drafts stay outside public output',()=>{const data=structuredClone(albums);data[0].published=false;const result=validate(site,data);assert.equal(result.albums.length,albums.length-1);assert.ok(!result.albums.some(a=>a.slug===data[0].slug));});
+test('category removal cannot silently orphan a project',()=>{const s=structuredClone(site);s.categories=s.categories.filter(c=>c.id!==albums[0].category);assert.throws(()=>validate(s,albums),/Unknown category/);});
+test('duplicate slugs and categories fail validation',()=>{assert.throws(()=>validate(site,[...albums,albums[0]]),/duplicate album/);const s=structuredClone(site);s.categories.push(s.categories[0]);assert.throws(()=>validate(s,albums),/duplicate category/);});
+test('layout and section settings are bounded',()=>{for(const patch of [{columns:9},{gap:-1},{theme:'injected'},{sections:['work','work','contact']}])assert.throws(()=>validate({...site,...patch},albums));});
+test('project URLs and uploaded image paths support GitHub project subpaths',()=>{const html=home(site,albums,'/portfolio');assert.match(html,/href="\/portfolio\/albums\//);assert.match(html,/src="\/portfolio\/assets\//);assert.equal(assetURL('uploads/a b.jpg','/portfolio'),'/portfolio/uploads/a%20b.jpg');assert.equal(assetURL('/uploads/test.jpg','/portfolio'),'/portfolio/uploads/test.jpg');assert.equal(basePath('/portfolio/'),'/portfolio');});
+test('unsafe paths and external protocols are rejected',()=>{for(const path of ['../secret','uploads/../secret','javascript:alert(1)','data:text/html,hello','uploads\\a.jpg'])assert.throws(()=>assetURL(path));assert.throws(()=>basePath('/../secret'));});
+test('editor-entered HTML is escaped in all page output',()=>{const s={...site,name:'<img src=x onerror=alert(1)>'};const html=home(s,albums,'');assert.ok(!html.includes('<img src=x'));assert.ok(html.includes('&lt;img'));const a={...albums[0],title:'<script>alert(1)</script>',photos:[{image:albums[0].cover,alt:'" onclick="x',caption:'<b>x</b>',span:'normal'}]};const output=album(site,a,'');assert.ok(!output.includes('<script>alert'));assert.ok(output.includes('&lt;b&gt;x&lt;/b&gt;'));assert.equal(escapeHTML("'"),'&#39;');});

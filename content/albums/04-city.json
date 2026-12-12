@@ -1,0 +1,22 @@
+{
+  "slug": "04-city",
+  "title": "城市的留白",
+  "category": "personal",
+  "label": "PERSONAL / CITY",
+  "year": "2026",
+  "description": "這是一個示意相簿。你可以在後台更換封面、新增照片，並寫下拍攝背景、需求與影像概念。",
+  "cover": "assets/sample-city.svg",
+  "coverAlt": "城市的留白的示意圖片，非實際攝影作品",
+  "coverPosition": "50% 50%",
+  "span": "wide",
+  "published": true,
+  "order": 4,
+  "photos": [
+    {
+      "image": "assets/sample-city.svg",
+      "alt": "城市的留白示意圖片",
+      "caption": "版型示意，請替換成你的攝影作品。",
+      "span": "wide"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "name": "FRAME",
+  "subtitle": "Photography & visual stories",
+  "headline": "讓瞬間，\n成為故事。",
+  "intro": "從活動的熱烈，到物件的細節。用光線與構圖，留下值得被看見的每一刻。",
+  "about": "我關注人與空間的關係，也著迷於日常物件的細節。這裡將收錄活動紀錄、商品形象與人像創作。",
+  "email": "",
+  "instagram": "",
+  "theme": "paper",
+  "layout": "editorial",
+  "columns": 3,
+  "gap": 24,
+  "hero": "assets/sample-event.svg",
+  "heroAlt": "示意封面，請於後台換成自己的攝影作品",
+  "heroPosition": "50% 50%",
+  "categories": [
+    {
+      "id": "events",
+      "name": "活動攝影",
+      "english": "Events"
+    },
+    {
+      "id": "products",
+      "name": "商品攝影",
+      "english": "Products"
+    },
+    {
+      "id": "portraits",
+      "name": "人像攝影",
+      "english": "Portraits"
+    },
+    {
+      "id": "personal",
+      "name": "個人創作",
+      "english": "Personal"
+    }
+  ],
+  "sections": [
+    "work",
+    "about",
+    "contact"
+  ]
+}

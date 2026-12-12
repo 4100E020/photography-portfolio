@@ -1,0 +1,386 @@
+{
+  "backend": {
+    "name": "github",
+    "repo": "4100E020/photography-portfolio",
+    "branch": "main",
+    "base_url": "https://REPLACE_AUTH_WORKER.workers.dev",
+    "auth_endpoint": "auth",
+    "auth_scope": "public_repo"
+  },
+  "publish_mode": "editorial_workflow",
+  "media_folder": "public/uploads",
+  "public_folder": "uploads",
+  "locale": "zh_Hant",
+  "collections": [
+    {
+      "name": "settings",
+      "label": "網站與排版",
+      "files": [
+        {
+          "name": "site",
+          "label": "網站設定",
+          "file": "content/site.json",
+          "fields": [
+            {
+              "name": "name",
+              "label": "網站名稱",
+              "widget": "string"
+            },
+            {
+              "name": "subtitle",
+              "label": "英文副標",
+              "widget": "string"
+            },
+            {
+              "name": "headline",
+              "label": "首頁主標",
+              "widget": "text"
+            },
+            {
+              "name": "intro",
+              "label": "首頁介紹",
+              "widget": "text"
+            },
+            {
+              "name": "about",
+              "label": "關於攝影師",
+              "widget": "text"
+            },
+            {
+              "name": "email",
+              "label": "合作信箱",
+              "widget": "string",
+              "required": false
+            },
+            {
+              "name": "instagram",
+              "label": "Instagram 網址",
+              "widget": "string",
+              "required": false
+            },
+            {
+              "name": "hero",
+              "label": "首頁封面",
+              "widget": "image",
+              "choose_url": false,
+              "media_library": {
+                "config": {
+                  "multiple": false
+                }
+              }
+            },
+            {
+              "name": "heroAlt",
+              "label": "封面描述",
+              "widget": "string"
+            },
+            {
+              "name": "heroPosition",
+              "label": "封面焦點",
+              "widget": "select",
+              "options": [
+                "50% 50%",
+                "50% 0%",
+                "50% 100%",
+                "0% 50%",
+                "100% 50%"
+              ],
+              "default": "50% 50%"
+            },
+            {
+              "name": "theme",
+              "label": "配色",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "暖白與森林綠",
+                  "value": "paper"
+                },
+                {
+                  "label": "深色畫廊",
+                  "value": "dark"
+                },
+                {
+                  "label": "暖沙色",
+                  "value": "sand"
+                }
+              ],
+              "default": "paper"
+            },
+            {
+              "name": "layout",
+              "label": "預設作品排列",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "編輯式跨欄",
+                  "value": "editorial"
+                },
+                {
+                  "label": "等寬網格",
+                  "value": "grid"
+                },
+                {
+                  "label": "單欄大圖",
+                  "value": "list"
+                }
+              ]
+            },
+            {
+              "name": "columns",
+              "label": "桌機欄數",
+              "widget": "number",
+              "value_type": "int",
+              "min": 2,
+              "max": 4,
+              "default": 3
+            },
+            {
+              "name": "gap",
+              "label": "圖片間距（px）",
+              "widget": "number",
+              "value_type": "int",
+              "min": 8,
+              "max": 64,
+              "default": 24
+            },
+            {
+              "name": "categories",
+              "label": "攝影分類（可拖曳排序）",
+              "widget": "list",
+              "summary": "{{fields.name}}",
+              "min": 1,
+              "fields": [
+                {
+                  "name": "id",
+                  "label": "分類代碼",
+                  "widget": "string",
+                  "hint": "固定代碼，例如 events。已有作品使用時，請勿直接改名或刪除。",
+                  "pattern": [
+                    "^[a-z0-9-]+$",
+                    "只可使用小寫英數與連字號"
+                  ]
+                },
+                {
+                  "name": "name",
+                  "label": "中文名稱",
+                  "widget": "string"
+                },
+                {
+                  "name": "english",
+                  "label": "英文名稱",
+                  "widget": "string"
+                }
+              ]
+            },
+            {
+              "name": "sections",
+              "label": "首頁區塊順序（上下拖曳）",
+              "widget": "list",
+              "min": 3,
+              "max": 3,
+              "field": {
+                "name": "section",
+                "label": "區塊",
+                "widget": "select",
+                "options": [
+                  {
+                    "label": "作品",
+                    "value": "work"
+                  },
+                  {
+                    "label": "關於",
+                    "value": "about"
+                  },
+                  {
+                    "label": "聯絡",
+                    "value": "contact"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "albums",
+      "label": "攝影專案／相簿",
+      "label_singular": "攝影專案",
+      "folder": "content/albums",
+      "create": true,
+      "extension": "json",
+      "format": "json",
+      "identifier_field": "slug",
+      "slug": "{{slug}}",
+      "summary": "{{title}} · {{category}}",
+      "sortable_fields": [
+        "order",
+        "title",
+        "year"
+      ],
+      "view_filters": [
+        {
+          "label": "未公開",
+          "field": "published",
+          "pattern": false
+        }
+      ],
+      "fields": [
+        {
+          "name": "slug",
+          "label": "網址代碼",
+          "widget": "string",
+          "pattern": [
+            "^[a-z0-9-]+$",
+            "只可使用小寫英數與連字號"
+          ],
+          "hint": "建立後建議維持不變，以免外部連結失效。"
+        },
+        {
+          "name": "title",
+          "label": "專案名稱",
+          "widget": "string"
+        },
+        {
+          "name": "category",
+          "label": "攝影分類",
+          "widget": "relation",
+          "collection": "settings",
+          "file": "site",
+          "search_fields": [
+            "categories.*.name",
+            "categories.*.id"
+          ],
+          "value_field": "categories.*.id",
+          "display_fields": [
+            "categories.*.name"
+          ]
+        },
+        {
+          "name": "label",
+          "label": "英文標籤",
+          "widget": "string",
+          "required": false
+        },
+        {
+          "name": "year",
+          "label": "拍攝年份",
+          "widget": "string",
+          "default": "2026"
+        },
+        {
+          "name": "description",
+          "label": "專案介紹",
+          "widget": "text"
+        },
+        {
+          "name": "cover",
+          "label": "相簿封面",
+          "widget": "image",
+          "choose_url": false,
+          "media_library": {
+            "config": {
+              "multiple": false
+            }
+          }
+        },
+        {
+          "name": "coverAlt",
+          "label": "封面描述",
+          "widget": "string"
+        },
+        {
+          "name": "coverPosition",
+          "label": "封面焦點",
+          "widget": "select",
+          "options": [
+            "50% 50%",
+            "50% 0%",
+            "50% 100%",
+            "0% 50%",
+            "100% 50%"
+          ],
+          "default": "50% 50%"
+        },
+        {
+          "name": "span",
+          "label": "寬度",
+          "widget": "select",
+          "options": [
+            {
+              "label": "一般",
+              "value": "normal"
+            },
+            {
+              "label": "跨欄",
+              "value": "wide"
+            }
+          ],
+          "default": "normal"
+        },
+        {
+          "name": "published",
+          "label": "公開此專案",
+          "widget": "boolean",
+          "default": false
+        },
+        {
+          "name": "order",
+          "label": "首頁排序（小數字在前）",
+          "widget": "number",
+          "value_type": "int",
+          "default": 100
+        },
+        {
+          "name": "photos",
+          "label": "相簿照片（可拖曳排序）",
+          "widget": "list",
+          "min": 1,
+          "summary": "{{fields.alt}}",
+          "fields": [
+            {
+              "name": "image",
+              "label": "照片",
+              "widget": "image",
+              "choose_url": false,
+              "media_library": {
+                "config": {
+                  "multiple": false
+                }
+              }
+            },
+            {
+              "name": "alt",
+              "label": "照片描述",
+              "widget": "string",
+              "hint": "請描述畫面，也能協助使用螢幕閱讀器的訪客。"
+            },
+            {
+              "name": "caption",
+              "label": "照片說明",
+              "widget": "text",
+              "required": false
+            },
+            {
+              "name": "span",
+              "label": "寬度",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "一般",
+                  "value": "normal"
+                },
+                {
+                  "label": "跨欄",
+                  "value": "wide"
+                }
+              ],
+              "default": "normal"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
