@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile,mkdtemp,writeFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {execFileSync} from 'node:child_process';
+import {validate} from '../src/model.mjs';
+import {album} from '../src/templates.mjs';
+import {createZip,readZip} from '../public/admin/zip.mjs';
+const site=JSON.parse(await readFile(new URL('../content/site.json',import.meta.url),'utf8'));
+const source=JSON.parse(await readFile(new URL('../content/albums/01-live.json',import.meta.url),'utf8'));
+test('visual gallery settings survive validation and render in the published page',()=>{const a={...source,galleryLayout:'editorial',galleryColumns:3,galleryGap:12,galleryBackground:'dark',photos:[{...source.photos[0],ratio:'portrait',position:'20% 80%'}]};validate(site,[a]);const html=album(site,a,'/portfolio');assert.match(html,/--gallery-columns:3;--gallery-gap:12px/);assert.match(html,/data-gallery-background="dark"/);assert.match(html,/--photo-ratio:2 \/ 3/);assert.match(html,/--photo-position:20% 80%/);assert.match(html,/data-cropped="true"/);assert.match(html,/\/portfolio\/assets\/gallery.css/);});
+test('unsupported or injected gallery values cannot reach generated HTML',()=>{for(const patch of [{galleryColumns:5},{galleryGap:-1},{galleryLayout:'random'},{galleryBackground:'red" onclick="x'}])assert.throws(()=>validate(site,[{...source,...patch}]));for(const patch of [{ratio:'invalid'},{position:'150% 20%'},{position:'50%;color:red'}])assert.throws(()=>validate(site,[{...source,photos:[{...source.photos[0],...patch}]}]));});
+test('an empty draft can be backed up but an empty public gallery fails',()=>{assert.equal(validate(site,[{...source,published:false,photos:[]}]).albums.length,0);assert.throws(()=>validate(site,[{...source,photos:[]}]),/needs photos/);});
+test('backup ZIP is readable by a standard independent unzip tool and detects corruption',async()=>{const text=JSON.stringify({title:'相簿備份',photos:['uploads/photo.webp']});const binary=new Uint8Array([0,1,2,255]);const zip=await createZip([{name:'content/albums/example.json',data:text},{name:'public/uploads/photo.webp',data:new Blob([binary])}]);const temp=await mkdtemp(join(tmpdir(),'frame-zip-'));try{const path=join(temp,'backup.zip');const bytes=new Uint8Array(await zip.arrayBuffer());await writeFile(path,bytes);execFileSync('unzip',['-t',path]);assert.equal(execFileSync('unzip',['-p',path,'content/albums/example.json'],{encoding:'utf8'}),text);assert.deepEqual(new Uint8Array(execFileSync('unzip',['-p',path,'public/uploads/photo.webp'])),binary);assert.equal((await readZip(zip)).length,2);bytes[30+new TextEncoder().encode('content/albums/example.json').length]^=1;await assert.rejects(()=>readZip(new Blob([bytes])),/校驗失敗/);}finally{await rm(temp,{recursive:true,force:true});}});

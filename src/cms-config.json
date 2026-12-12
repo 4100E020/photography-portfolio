@@ -333,6 +333,55 @@
           "default": 100
         },
         {
+          "name": "galleryLayout",
+          "label": "相簿排列",
+          "widget": "select",
+          "options": [
+            {
+              "label": "自由跨欄",
+              "value": "editorial"
+            },
+            {
+              "label": "整齊網格",
+              "value": "grid"
+            },
+            {
+              "label": "單欄故事",
+              "value": "stack"
+            }
+          ],
+          "default": "editorial"
+        },
+        {
+          "name": "galleryColumns",
+          "label": "相簿欄數",
+          "widget": "number",
+          "value_type": "int",
+          "min": 1,
+          "max": 4,
+          "default": 2
+        },
+        {
+          "name": "galleryGap",
+          "label": "相簿間距",
+          "widget": "number",
+          "value_type": "int",
+          "min": 0,
+          "max": 64,
+          "default": 24
+        },
+        {
+          "name": "galleryBackground",
+          "label": "相簿底色",
+          "widget": "select",
+          "options": [
+            "paper",
+            "dark",
+            "sand"
+          ],
+          "default": "paper"
+        },
+        {
           "name": "photos",
           "label": "相簿照片（可拖曳排序）",
           "widget": "list",
@@ -377,6 +426,46 @@
                 }
               ],
               "default": "normal"
+            },
+            {
+              "name": "ratio",
+              "label": "顯示比例",
+              "widget": "select",
+              "options": [
+                {
+                  "label": "原比例",
+                  "value": "original"
+                },
+                {
+                  "label": "正方形",
+                  "value": "square"
+                },
+                {
+                  "label": "橫幅 3:2",
+                  "value": "landscape"
+                },
+                {
+                  "label": "直幅 2:3",
+                  "value": "portrait"
+                },
+                {
+                  "label": "寬景 16:9",
+                  "value": "cinema"
+                }
+              ],
+              "default": "original",
+              "required": false
+            },
+            {
+              "name": "position",
+              "label": "裁切焦點",
+              "widget": "string",
+              "default": "50% 50%",
+              "pattern": [
+                "^(100|[0-9]{1,2})% (100|[0-9]{1,2})%$",
+                "請輸入 0–100% 的水平與垂直位置"
+              ],
+              "required": false
             }
           ]
         }

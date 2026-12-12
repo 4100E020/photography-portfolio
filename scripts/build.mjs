@@ -30,5 +30,6 @@ if(process.env.AUTH_BASE_URL)config.backend.base_url=process.env.AUTH_BASE_URL;
 if(process.env.ADMIN_ORIGIN)config.backend.site_domain=new URL(process.env.ADMIN_ORIGIN).hostname;
 await writeFile(resolve(dist,'admin/config.json'),JSON.stringify(config,null,2));
 await writeFile(resolve(dist,'admin/demo.json'),JSON.stringify({site,albums},null,2));
+await writeFile(resolve(dist,'admin/image-manifest.json'),JSON.stringify(images));
 await writeFile(resolve(dist,'.nojekyll'),'');
 console.log(`Built ${albums.length} public albums, base path: ${base||'/'} → dist/`);
