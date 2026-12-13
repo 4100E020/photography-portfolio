@@ -1,5 +1,5 @@
 import { platforms, socialKeys } from '../assets/links.mjs';
-import { COPY } from '../assets/render.mjs?v=round1';
+import { COPY } from '../assets/render.mjs?v=round2';
 import { escapeHTML as esc } from '../assets/content.mjs?v=design1';
 const $ = (id) => document.getElementById(id);
 const sectionNames = { work: '精選作品', about: '關於我', contact: '聯絡合作' };

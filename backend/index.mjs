@@ -70,6 +70,16 @@ async function handler(req) {
   }
   const [session] = await sql`select 1 from studio.sessions where digest=${digest} and expires_at>now()`;
   if (!session) return denied();
+  if (route === 'GET /history')
+    return json(
+      await sql`select revision,released_at,jsonb_array_length(content->'albums') as albums from studio.releases order by revision desc limit 10`,
+    );
+  if (route === 'GET /release') {
+    const id = Number(url.searchParams.get('id'));
+    if (!Number.isSafeInteger(id)) return fail(400, '無效版本');
+    const [row] = await sql`select content as data,revision from studio.releases where revision=${id}`;
+    return row ? json(row) : fail(404, '找不到版本');
+  }
   if (route === 'POST /logout') {
     await sql`delete from studio.sessions where digest=${digest}`;
     return json({ ok: true });

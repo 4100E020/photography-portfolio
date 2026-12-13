@@ -86,8 +86,11 @@ export async function saveCloud(data, assets, revision, notify) {
   notify('正在儲存雲端草稿…');
   return api('/draft', { method: 'PUT', data: { data, revision } });
 }
-export async function loadCloud(notify) {
-  const { data, revision } = await api('/draft');
+export const history = () => api('/history');
+export async function loadCloud(notify, version) {
+  const { data, revision } = await api(
+    version ? '/release?id=' + encodeURIComponent(version) : '/draft',
+  );
   if (!data) throw Error('雲端還沒有草稿。');
   const assets = new Map();
   const paths = [...references(data)].filter((p) => p.startsWith('uploads/'));

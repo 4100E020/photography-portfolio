@@ -6,7 +6,7 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>FRAME 視覺工作室</title>
     <link rel="icon" href="../assets/favicon.svg" />
-    <link rel="stylesheet" href="../assets/gallery.css?v=cloud1" />
+    <link rel="stylesheet" href="../assets/gallery.css?v=round2" />
     <link rel="stylesheet" href="./studio.css?v=cloud1" />
   </head>
   <body>
@@ -57,6 +57,11 @@
       </div>
       <div id="signed-in" hidden>
         <p id="remote-status"></p>
+        <details>
+          <summary>發佈版本紀錄</summary>
+          <p>保留最近 10 次發佈。選取版本後可先在本機預覽，再決定是否發佈。</p>
+          <div id="release-history"></div>
+        </details>
         <p>
           要保留手上的編輯，請選「儲存到雲端」。要在新裝置接續編輯，請選「載入雲端」。登出後本機草稿仍會保留。
         </p>
@@ -123,6 +128,7 @@
                 <option value="375">手機 375px</option>
                 <option value="344">折疊外螢幕 344px</option>
               </select></label
+            ><button id="drive-import">從 Drive 選圖</button
             ><button id="upload" class="primary">＋ 加入照片</button
             ><input
               id="upload-input"
@@ -163,7 +169,9 @@
         <div class="selection-bar" id="selection-bar" hidden>
           <span id="selected-count"></span><button id="select-all">全選照片</button
           ><button id="clear-selection">取消選取</button><button id="batch-wide">設為跨欄</button
-          ><button id="batch-normal">設為一般</button><button id="batch-frame">批次加框</button
+          ><button id="batch-normal">設為一般</button><button id="pair">雙圖並排</button
+          ><button id="story">1＋2＋1</button><button id="ungroup">解除群組</button
+          ><button id="batch-frame">批次加框</button
           ><button id="remove-selected" class="danger">移除選取</button>
         </div>
         <p class="canvas-hint" id="canvas-hint">拖曳 ⠿ 排序。按「編輯」放大裁切、調整位置與邊框。</p>
@@ -267,6 +275,23 @@
         </section>
       </div>
     </dialog>
+    <dialog id="drive-dialog">
+      <div class="dialog-heading">
+        <h2>從 Google Drive 選圖</h2>
+        <button data-close="drive-dialog">關閉</button>
+      </div>
+      <p>已安裝 Google Drive 的裝置，可在系統檔案選擇器的「位置」中選 Google Drive，再多選照片。</p>
+      <button id="device-drive" class="primary">從裝置的 Drive 選圖</button
+      ><button id="web-drive">從 Google 帳戶選圖</button>
+      <details id="drive-config">
+        <summary>Google Picker 設定</summary>
+        <label class="field">OAuth Client ID<input id="g-client" /></label
+        ><label class="field">Picker API key<input id="g-key" /></label
+        ><label class="field">Google Cloud 專案編號<input id="g-project" /></label
+        ><button id="g-save">儲存在此瀏覽器</button>
+      </details>
+      <p id="drive-message" role="status"></p>
+    </dialog>
     <dialog id="share-dialog">
       <div class="dialog-heading">
         <h2>已發佈</h2>
@@ -354,6 +379,6 @@
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./studio.js?v=round1"></script>
+    <script type="module" src="./studio.js?v=round2"></script>
   </body>
 </html>

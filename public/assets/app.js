@@ -1,5 +1,5 @@
 import { API } from './api.mjs';
-import { home, album } from './render.mjs?v=round1';
+import { home, album } from './render.mjs?v=round2';
 import { validate } from './content.mjs?v=design1';
 const base = new URL('../', import.meta.url).pathname.replace(/\/$/, '');
 async function showRelease() {

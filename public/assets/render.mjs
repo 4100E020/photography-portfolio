@@ -1,3 +1,4 @@
+import { blocks } from './groups.mjs';
 import { platforms, external, driveURL, socialKeys, chosenAlbum } from './links.mjs';
 function socialIcons(site) {
   const links = socialKeys(site)
@@ -16,7 +17,7 @@ import { galleryOptions, photoStyle, photoMarkup } from './gallery.mjs?v=design1
 import { escapeHTML as e, assetURL } from './content.mjs?v=design1';
 export function page(site, body, base, { title, description, image, current = 'work' } = {}) {
   const url = (p) => base + '/' + p;
-  return `<!doctype html><html lang="zh-Hant" data-theme="${site.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>${e(title || site.name + ' · 攝影作品集')}</title><meta name="description" content="${e(description || site.intro)}"><meta property="og:title" content="${e(title || site.name)}"><meta property="og:description" content="${e(description || site.intro)}"><link rel="icon" href="${url('assets/favicon.svg')}"><link rel="stylesheet" href="${url('assets/style.css?v=round1')}"><link rel="stylesheet" href="${url('assets/gallery.css?v=design1')}"><script type="module" src="${url('assets/app.js?v=round1')}"></script></head><body style="--columns:${site.columns};--gap:${site.gap}px"><a class="skip" href="#main">跳至主要內容</a><header class="header"><a class="wordmark" href="${url('index.html')}" aria-label="${e(site.name)} 首頁">${e(site.name)}<span class="brand-dot"></span></a><nav aria-label="主要導覽"><a ${current === 'work' ? 'aria-current="page"' : ''} href="${url('index.html')}#work">作品 <span>Work</span></a><a href="${url('index.html')}#about">關於 <span>About</span></a><a class="contact-nav" href="${url('index.html')}#contact">聯絡合作 ↗</a></nav></header><main id="main">${body}</main><footer>${socialIcons(site)}<a class="wordmark" href="${url('index.html')}">${e(site.name)}<span class="brand-dot"></span></a><p>© ${new Date().getUTCFullYear()} ${e(site.name)} · ${e(site.subtitle)}</p><a href="${url('admin/')}">工作室登入 ↗</a></footer><div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="照片檢視器" hidden><div class="viewer-bar"><span id="viewer-count"></span><button type="button" id="viewer-close" aria-label="關閉照片檢視器">關閉 ✕</button></div><button class="viewer-prev" id="viewer-prev" type="button" aria-label="上一張照片">←</button><figure><img id="viewer-image" alt=""><figcaption id="viewer-caption"></figcaption></figure><button class="viewer-next" id="viewer-next" type="button" aria-label="下一張照片">→</button><p class="sr-only" aria-live="polite" id="viewer-status"></p></div></body></html>`;
+  return `<!doctype html><html lang="zh-Hant" data-theme="${site.theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="color-scheme" content="light dark"><title>${e(title || site.name + ' · 攝影作品集')}</title><meta name="description" content="${e(description || site.intro)}"><meta property="og:title" content="${e(title || site.name)}"><meta property="og:description" content="${e(description || site.intro)}"><link rel="icon" href="${url('assets/favicon.svg')}"><link rel="stylesheet" href="${url('assets/style.css?v=round2')}"><link rel="stylesheet" href="${url('assets/gallery.css?v=round2')}"><script type="module" src="${url('assets/app.js?v=round2')}"></script></head><body style="--columns:${site.columns};--gap:${site.gap}px"><a class="skip" href="#main">跳至主要內容</a><header class="header"><a class="wordmark" href="${url('index.html')}" aria-label="${e(site.name)} 首頁">${e(site.name)}<span class="brand-dot"></span></a><nav aria-label="主要導覽"><a ${current === 'work' ? 'aria-current="page"' : ''} href="${url('index.html')}#work">作品 <span>Work</span></a><a href="${url('index.html')}#about">關於 <span>About</span></a><a class="contact-nav" href="${url('index.html')}#contact">聯絡合作 ↗</a></nav></header><main id="main">${body}</main><footer>${socialIcons(site)}<a class="wordmark" href="${url('index.html')}">${e(site.name)}<span class="brand-dot"></span></a><p>© ${new Date().getUTCFullYear()} ${e(site.name)} · ${e(site.subtitle)}</p><a href="${url('admin/')}">工作室登入 ↗</a></footer><div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-label="照片檢視器" hidden><div class="viewer-bar"><span id="viewer-count"></span><button type="button" id="viewer-close" aria-label="關閉照片檢視器">關閉 ✕</button></div><button class="viewer-prev" id="viewer-prev" type="button" aria-label="上一張照片">←</button><figure><img id="viewer-image" alt=""><figcaption id="viewer-caption"></figcaption></figure><button class="viewer-next" id="viewer-next" type="button" aria-label="下一張照片">→</button><p class="sr-only" aria-live="polite" id="viewer-status"></p></div></body></html>`;
 }
 export const COPY = {
   workTitle: '每一種視角，\n都有故事。',
@@ -53,11 +54,18 @@ export function home(site, albums, base, images = {}) {
 }
 export function album(site, a, base, images = {}) {
   const options = galleryOptions(a);
-  const photos = a.photos
-    .map(
-      (p, i) =>
-        `<figure class="photo span-${p.span}" style="${photoStyle(p)}"><button class="photo-open" type="button" data-photo="${i}" aria-label="放大照片：${e(p.alt)}">${photoMarkup(p, imageTag(p.image, base, `alt="${e(p.alt)}" loading="${i ? 'lazy' : 'eager'}" decoding="async" width="1600" height="1100"`, images))}</button>${p.caption ? `<figcaption>${e(p.caption)}</figcaption>` : ''}</figure>`,
-    )
+  let photoIndex = 0;
+  const figure = (p, i) =>
+    `<figure class="photo span-${p.span}" style="${photoStyle(p)}"><button class="photo-open" type="button" data-photo="${i}" aria-label="放大照片：${e(p.alt)}">${photoMarkup(p, imageTag(p.image, base, `alt="${e(p.alt)}" loading="${i ? 'lazy' : 'eager'}" decoding="async" width="1600" height="1100"`, images))}</button>${p.caption ? `<figcaption>${e(p.caption)}</figcaption>` : ''}</figure>`;
+  const photos = blocks(a.photos)
+    .map((unit) => {
+      const html = unit.map((p) => figure(p, photoIndex++)).join('');
+      const pattern = unit[0].pattern;
+      return unit[0].group &&
+        ((pattern === 'pair' && unit.length === 2) || (pattern === 'story' && unit.length === 4))
+        ? `<div class="photo-group" data-pattern="${pattern}">${html}</div>`
+        : html;
+    })
     .join('');
   return page(
     site,

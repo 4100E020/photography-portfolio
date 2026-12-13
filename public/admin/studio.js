@@ -1,13 +1,15 @@
+import { groupPhotos, ungroup, moveBlock } from '../assets/groups.mjs';
+import { setupDrive } from './drive-picker.mjs';
 import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
-import * as cloud from './cloud.mjs';
+import * as cloud from './cloud.mjs?v=round2';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=round1';
+import { home, album as albumPage } from '../assets/render.mjs?v=round2';
 import { initDesigner } from './designer.mjs?v=cloud1';
-import { setupHome, ordered } from './home-editor.mjs?v=round1';
+import { setupHome, ordered } from './home-editor.mjs?v=round2';
 const $ = (id) => document.getElementById(id);
 const clone = (value) => structuredClone(value);
 const esc = (value) =>
@@ -308,6 +310,11 @@ function render(inspect = true, updateFrame = true) {
   $('back-board').hidden = !isHome;
   for (const id of ['album-details', 'album-controls', 'upload', 'view-board', 'view-preview'])
     $(id).hidden = isHome;
+  $('drive-import').hidden = isHome;
+  $('drive-import').disabled = busy || !a;
+  $('pair').disabled = selected.size !== 2;
+  $('story').disabled = selected.size !== 4;
+  $('ungroup').disabled = !a?.photos.some((p) => selected.has(p._id) && p.group);
   $('hero-upload').disabled = busy;
   $('context-title').textContent = isHome
     ? '首頁設計'
@@ -414,8 +421,7 @@ function movePhoto(id, target) {
     from = a.photos.findIndex((p) => p._id === id);
   if (from < 0 || target < 0 || target >= a.photos.length || from === target) return;
   commit(() => {
-    const [p] = a.photos.splice(from, 1);
-    a.photos.splice(target, 0, p);
+    a.photos = moveBlock(a.photos, from, target);
   });
 }
 function renderBoard() {
@@ -559,6 +565,10 @@ function renderBoard() {
       ),
       el('div', { class: 'tile-order' }, edit, el('div', {}, handle, before, after)),
     );
+    if (p.group)
+      tile.append(
+        el('small', { class: 'group-tag', text: p.pattern === 'story' ? '1＋2＋1 群組' : '雙圖群組' }),
+      );
     board.append(tile);
   }
   if (a.photos.length)
@@ -740,6 +750,7 @@ async function removePhotos(ids) {
     return;
   commit(() => {
     const a = album();
+    ungroup(a.photos, ids);
     a.photos = a.photos.filter((p) => !ids.has(p._id));
     if (!a.photos.length) a.published = false;
     if (!a.photos.some((p) => p.image === a.cover)) {
@@ -899,7 +910,11 @@ $('duplicate-photo').onclick = () => {
     const a = album(),
       index = a.photos.indexOf(activePhoto()),
       p = { ...clone(activePhoto()), _id: crypto.randomUUID() };
-    a.photos.splice(index + 1, 0, p);
+    delete p.group;
+    delete p.pattern;
+    let end = index;
+    while (a.photos[index].group && a.photos[end + 1]?.group === a.photos[index].group) end++;
+    a.photos.splice(end + 1, 0, p);
     activePhotoId = p._id;
     selected = new Set([p._id]);
   });
@@ -1362,6 +1377,23 @@ async function runCloud(action) {
 }
 async function refreshAccount() {
   const info = await cloud.info();
+  const list = $('release-history');
+  list.replaceChildren();
+  for (const r of await cloud.history()) {
+    list.append(
+      el('button', {
+        text:
+          '版本 ' +
+          r.revision +
+          ' · ' +
+          new Date(r.released_at).toLocaleString('zh-TW') +
+          ' · ' +
+          r.albums +
+          ' 本',
+        onclick: () => restoreRelease(r.revision),
+      }),
+    );
+  }
   $('remote-status').textContent = info.revision
     ? '雲端版本 ' +
       info.revision +
@@ -1430,6 +1462,47 @@ $('load-cloud').onclick = async () => {
     if (ok) flash('雲端版本 ' + cloudRevision + ' 已載入並存至本機');
   });
 };
+async function restoreRelease(version) {
+  if (
+    !(await confirmRemove(
+      '將版本 ' + version + ' 載入本機草稿？',
+      '目前公開內容會繼續顯示，直到你確認發佈。本機既有私人相簿會一起保留，可按復原。',
+      '載入版本',
+    ))
+  )
+    return;
+  runCloud(async () => {
+    const remote = await cloud.loadCloud(progress, version);
+    const data = remote.data;
+    const privateAlbums = state.albums.filter((a) => !a.published);
+    const slugs = new Set(data.albums.map((a) => a.slug));
+    for (const a of privateAlbums) {
+      const copy = clone(a);
+      while (slugs.has(copy.slug)) copy.slug += '-private';
+      slugs.add(copy.slug);
+      data.albums.push(copy);
+      if (!data.site.categories.some((c) => c.id === a.category))
+        data.site.categories.push(clone(state.site.categories.find((c) => c.id === a.category)));
+    }
+    validateDraft(data);
+    for (const [path, blob] of remote.assets) {
+      assets.set(path, blob);
+      if (urls.has(path)) URL.revokeObjectURL(urls.get(path));
+      urls.set(path, URL.createObjectURL(blob));
+    }
+    commit(() => {
+      state = data;
+      ensureIds();
+      activeAlbumId = data.albums[0]?._id;
+      activePhotoId = null;
+      selected.clear();
+      mode = 'board';
+    });
+    $('cloud-dialog').close();
+    await flushLocal();
+    flash('已載入版本 ' + version + '，確認後可重新發佈');
+  });
+}
 function showLinks(data) {
   const select = $('share-page');
   const root = 'https://4100e020.github.io/photography-portfolio/';
@@ -1543,4 +1616,14 @@ $('confirm-publish').onclick = () => {
   $('publish-dialog').close();
   runCloud(() => syncCloud(true));
 };
+for (const [id, pattern] of [
+  ['pair', 'pair'],
+  ['story', 'story'],
+])
+  $(id).onclick = () =>
+    commit(() => {
+      album().photos = groupPhotos(album().photos, selected, pattern);
+    });
+$('ungroup').onclick = () => commit(() => ungroup(album().photos, selected));
+setupDrive({ upload, openFiles: () => $('upload-input').click() });
 init();

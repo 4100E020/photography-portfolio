@@ -98,3 +98,7 @@
     grid-column: auto;
   }
 }
+.gallery-layout>.photo-group{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gallery-gap);align-items:start}
+.gallery-layout .photo-group>.photo{grid-column:auto}
+.gallery-layout .photo-group[data-pattern=story]>.photo:first-child,.gallery-layout .photo-group[data-pattern=story]>.photo:last-child{grid-column:1/-1}
+@media(max-width:600px){.gallery-layout>.photo-group{grid-template-columns:minmax(0,1fr)}}
