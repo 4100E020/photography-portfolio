@@ -1,12 +1,13 @@
+import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
 import * as cloud from './cloud.mjs';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=cloud1';
+import { home, album as albumPage } from '../assets/render.mjs?v=round1';
 import { initDesigner } from './designer.mjs?v=cloud1';
-import { setupHome, ordered } from './home-editor.mjs?v=design1';
+import { setupHome, ordered } from './home-editor.mjs?v=round1';
 const $ = (id) => document.getElementById(id);
 const clone = (value) => structuredClone(value);
 const esc = (value) =>
@@ -976,10 +977,24 @@ function openDetails() {
     ...state.site.categories.map((c) => el('option', { value: c.id, text: c.name })),
   );
   select.value = a.category;
+  form.elements.driveUrl.value = a.driveUrl || '';
+  form.elements.driveLabel.value = a.driveLabel || '';
+  form.elements.drivePublic.checked = a.drivePublic === true;
+  form.elements.driveUrl.setCustomValidity('');
   form.elements.published.checked = a.published;
   form.elements.published.disabled = !a.photos.length;
   $('details-dialog').showModal();
 }
+$('details-form').elements.driveUrl.oninput = (e) => e.target.setCustomValidity('');
+$('drive-test').onclick = () => {
+  const input = $('details-form').elements.driveUrl,
+    url = driveURL(input.value);
+  if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  else {
+    input.setCustomValidity('請輸入 Google Drive 分享網址');
+    input.reportValidity();
+  }
+};
 $('album-details').onclick = openDetails;
 $('details-form').onsubmit = (e) => {
   e.preventDefault();
@@ -990,9 +1005,19 @@ $('details-form').onsubmit = (e) => {
     form.elements.slug.reportValidity();
     return;
   }
+  data.driveUrl = data.driveUrl.trim();
+  data.drivePublic = form.elements.drivePublic.checked;
+  if ((data.driveUrl || data.drivePublic) && !driveURL(data.driveUrl)) {
+    form.elements.driveUrl.setCustomValidity('請輸入 https://drive.google.com 的分享網址');
+    form.elements.driveUrl.reportValidity();
+    return;
+  }
   data.order = Number(data.order);
   data.published = form.elements.published.checked;
-  commit(() => Object.assign(album(), data));
+  commit(() => {
+    if (state.site.featuredSlug === album().slug) state.site.featuredSlug = data.slug;
+    Object.assign(album(), data);
+  });
   $('details-dialog').close();
 };
 $('details-form').elements.slug.oninput = (e) => e.target.setCustomValidity('');
@@ -1405,6 +1430,34 @@ $('load-cloud').onclick = async () => {
     if (ok) flash('雲端版本 ' + cloudRevision + ' 已載入並存至本機');
   });
 };
+function showLinks(data) {
+  const select = $('share-page');
+  const root = 'https://4100e020.github.io/photography-portfolio/';
+  select.replaceChildren(
+    new Option('首頁', root),
+    ...ordered(data.albums.filter((a) => a.published)).map(
+      (a) => new Option(a.title, root + '?album=' + encodeURIComponent(a.slug)),
+    ),
+  );
+  if (mode !== 'home' && album()?.published)
+    select.value = root + '?album=' + encodeURIComponent(album().slug);
+  select.onchange = () => {
+    $('share-url').value = select.value;
+    $('visit-release').href = select.value;
+    $('copy-status').textContent = '';
+  };
+  select.onchange();
+  $('share-dialog').showModal();
+}
+$('copy-release').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText($('share-url').value);
+    $('copy-status').textContent = '已複製公開網址';
+  } catch {
+    $('share-url').select();
+    $('copy-status').textContent = '已選取網址，可使用系統複製功能';
+  }
+};
 async function syncCloud(release = false) {
   const data = snapshot(),
     version = revision;
@@ -1435,7 +1488,11 @@ async function syncCloud(release = false) {
   }
   if (release) {
     progress('正在發佈作品…');
+    for (const key of ['line', 'behance', 'threads'])
+      if (data.site[key] && !external(data.site[key], platforms[key][1]))
+        throw Error('請檢查 ' + platforms[key][0] + ' 的個人頁網址');
     await cloud.publish(cloudRevision);
+    showLinks(data);
     flash('已發佈版本 ' + cloudRevision + ' · 重新整理公開網站即可查看');
   } else flash('雲端已儲存 · 版本 ' + cloudRevision + (localOK ? '' : ' · 本機儲存仍有問題'));
 }

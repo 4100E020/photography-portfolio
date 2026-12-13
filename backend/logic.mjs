@@ -15,6 +15,10 @@ export function imageList(data) {
 export function publishable(data) {
   const snapshot = validate(data.site, data.albums);
   imageList(snapshot);
+  snapshot.albums = snapshot.albums.map((album) => {
+    const { driveUrl, drivePublic, driveLabel, ...rest } = album;
+    return drivePublic === true && driveUrl ? album : rest;
+  });
   return snapshot;
 }
 export function checkImage(path, bytes) {

@@ -1221,3 +1221,4 @@ footer {
     font-size: 22px;
   }
 }
+.social-icons{display:flex;flex-wrap:wrap;gap:4px;align-items:center}.social-icons a{width:44px;height:44px;border:1px solid var(--line);border-radius:50%;display:grid;place-items:center}.social-icons svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7}.social-icons text{fill:currentColor;stroke:none;font-weight:700}.featured-hit{position:absolute;inset:0;z-index:2}.featured-hit:focus-visible{outline-offset:-4px}.delivery{padding-block:28px}.delivery a{display:inline-flex}

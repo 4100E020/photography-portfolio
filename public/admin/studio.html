@@ -267,6 +267,19 @@
         </section>
       </div>
     </dialog>
+    <dialog id="share-dialog">
+      <div class="dialog-heading">
+        <h2>已發佈</h2>
+        <button data-close="share-dialog" aria-label="關閉">✕</button>
+      </div>
+      <label class="field">分享頁面<select id="share-page"></select></label
+      ><label class="field">公開網址<input id="share-url" readonly /></label>
+      <div class="dialog-footer">
+        <a target="_blank" rel="noopener" id="visit-release">查看公開頁面 ↗</a
+        ><button class="primary" id="copy-release">複製連結</button>
+      </div>
+      <p role="status" id="copy-status"></p>
+    </dialog>
     <dialog id="details-dialog">
       <form id="details-form">
         <div class="dialog-heading">
@@ -291,6 +304,12 @@
             <option value="normal">一般</option>
             <option value="wide">編輯式跨兩欄</option>
           </select></label
+        ><label class="field"
+          >Google Drive 分享網址<input type="url" name="driveUrl" maxlength="2048" /></label
+        ><button type="button" id="drive-test">開啟測試 ↗</button
+        ><label class="field"
+          >連結按鈕文字<input name="driveLabel" maxlength="80" placeholder="查看完整相簿" /></label
+        ><label class="check-label"><input name="drivePublic" type="checkbox" />在公開相簿顯示連結</label
         ><label class="field">首頁順序<input name="order" type="number" step="1" required /></label
         ><label class="check-label"><input name="published" type="checkbox" />發佈時公開此專案</label>
         <p class="field-hint">有照片後即可勾選。按「發佈」並確認後才會公開。</p>
@@ -335,6 +354,6 @@
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./studio.js?v=cloud1"></script>
+    <script type="module" src="./studio.js?v=round1"></script>
   </body>
 </html>
