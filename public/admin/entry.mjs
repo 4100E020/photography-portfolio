@@ -1,4 +1,4 @@
-import * as cloud from './cloud.mjs?v=studio3';
+import * as cloud from './cloud.mjs?v=story4';
 
 const gate = document.querySelector('#entry');
 const message = gate.querySelector('[role=status]');
@@ -7,7 +7,7 @@ const submit = gate.querySelector('button');
 
 async function openStudio() {
   const remote = await cloud.info();
-  const { startStudio } = await import('./studio.js?v=studio3');
+  const { startStudio } = await import('./studio.js?v=story4');
   await startStudio(remote);
   document.body.classList.remove('locked');
   gate.hidden = true;

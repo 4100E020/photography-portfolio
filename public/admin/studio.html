@@ -6,8 +6,8 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>FRAME 視覺工作室</title>
     <link rel="icon" href="../assets/favicon.svg" />
-    <link rel="stylesheet" href="../assets/gallery.css?v=studio3" />
-    <link rel="stylesheet" href="./studio.css?v=studio3" />
+    <link rel="stylesheet" href="../assets/gallery.css?v=story4" />
+    <link rel="stylesheet" href="./studio.css?v=story4" />
   </head>
   <body class="locked">
     <section id="entry" aria-labelledby="entry-title">
@@ -146,10 +146,12 @@
             />
           </div>
         </div>
-        <dialog id="block-dialog"><h2>相簿區塊</h2><div id="block-list"></div>
-          <button id="block-add">＋ 新增區塊</button><button data-close="block-dialog">完成</button></dialog>
+        <dialog id="block-dialog" aria-labelledby="story-title">
+          <div class="dialog-heading"><h2 id="story-title">編輯區塊</h2><button data-close="block-dialog" aria-label="關閉區塊編輯">✕</button></div>
+          <div id="block-list"></div><div class="dialog-footer"><button class="primary" data-close="block-dialog">完成</button></div>
+        </dialog>
         <div id="album-controls" class="layout-bar">
-          <button id="block-open">文字與分隔區塊</button><label
+          <button id="block-open">＋ 新增區塊</button><label
             >排列<select id="gallery-layout">
               <option value="editorial">自由跨欄</option>
               <option value="grid">整齊網格</option>
@@ -389,6 +391,6 @@
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./entry.mjs?v=studio3"></script>
+    <script type="module" src="./entry.mjs?v=story4"></script>
   </body>
 </html>

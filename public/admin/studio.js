@@ -1,15 +1,16 @@
+import { kinds, hasText, slot, storyLayout, storyMarkup, shiftStory, retainPositions, dropStory, storyLink } from '../assets/story.mjs';
 import { blocks, groupPhotos, ungroup, moveBlock } from '../assets/groups.mjs';
 import { setupDrive } from './drive-picker.mjs';
 import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
-import * as cloud from './cloud.mjs?v=studio3';
+import * as cloud from './cloud.mjs?v=story4';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=studio3';
+import { home, album as albumPage } from '../assets/render.mjs?v=story4';
 import { initDesigner } from './designer.mjs?v=cloud1';
-import { setupHome, ordered } from './home-editor.mjs?v=studio3';
+import { setupHome, ordered } from './home-editor.mjs?v=story4';
 const $ = (id) => document.getElementById(id);
 const clone = (value) => structuredClone(value);
 const esc = (value) =>
@@ -216,7 +217,14 @@ function commit(change, group = '', inspect = true) {
   lastGroup = group;
   lastEdit = now;
   future = [];
+  const owner = album();
+  const oldEnds = owner?.storyBlocks?.length ? blocks(owner.photos).map(unit => unit.at(-1)._id) : [];
   change();
+  if (oldEnds.length && owner === album()) {
+    const next = blocks(owner.photos);
+    if (next.length !== oldEnds.length || next.some((unit,i) => unit.at(-1)._id !== oldEnds[i]))
+      retainPositions(owner.storyBlocks, oldEnds, next);
+  }
   revision++;
   queueSave();
   render(inspect);
@@ -372,7 +380,7 @@ function render(inspect = true, updateFrame = true) {
   $('canvas-hint').textContent = isHome
     ? '點預覽中的文字或主圖即可編輯。點作品卡片進入相簿。'
     : mode === 'preview'
-      ? '點預覽中的照片即可編輯。'
+      ? '點預覽中的照片或文字區塊即可編輯。'
       : '拖曳 ⠿ 排序，按「編輯」調整裁切、尺寸與邊框。';
   $('album-title').textContent = isHome ? '首頁編輯' : a?.title || '建立你的第一本相簿';
   $('photo-count').textContent = isHome
@@ -384,6 +392,7 @@ function render(inspect = true, updateFrame = true) {
     $(id).disabled = busy;
   for (const id of [
     'upload',
+    'block-open',
     'album-details',
     'gallery-layout',
     'gallery-columns',
@@ -403,7 +412,7 @@ function render(inspect = true, updateFrame = true) {
   $('photo-board').hidden = mode !== 'board';
   $('preview-wrap').hidden = mode === 'board';
   $('device-control').hidden = mode === 'board';
-  $('empty-board').hidden = mode !== 'board' || !!a?.photos.length;
+  $('empty-board').hidden = mode !== 'board' || !!a?.photos.length || !!a?.storyBlocks?.length;
   $('selection-bar').hidden = isHome || !selected.size;
   $('selected-count').textContent = `已選 ${selected.size} 張`;
   $('view-board').classList.toggle('selected', mode === 'board');
@@ -624,6 +633,25 @@ function renderBoard() {
       );
     board.append(tile);
   }
+  const units = blocks(a.photos);
+  const slots = storyLayout(a, units.length);
+  const tiles = Array.from(board.children);
+  let photoCount = 0;
+  units.forEach((unit, i) => {
+    photoCount += unit.length;
+    tiles[photoCount-1].append(el('button',{class:'insert-story', text:'＋ 在後方插入區塊',
+      onclick:event => {event.stopPropagation(); openStory(undefined,i+1);}
+    }));
+  });
+  let offset = 0;
+  let tileIndex = 0;
+  units.forEach((unit, i) => {
+    for (const photo of unit) storyDropTarget(tiles[tileIndex++], a, i + 1);
+  });
+  for (const [position, indices] of slots.entries()) {
+    for (const index of indices) board.insertBefore(storyCard(a, index, units.length), tiles[offset] || null);
+    offset += units[position]?.length || 0;
+  }
   if (a.photos.length)
     board.append(
       el(
@@ -692,7 +720,7 @@ function renderPreview() {
   const html = (
     mode === 'home'
       ? home(state.site, ordered(state.albums.filter((a) => a.published)), base, imageURL)
-      : albumPage(state.site, album(), base, imageURL)
+      : albumPage(state.site, album(), base, imageURL, true)
   )
     .replace(/<script[^>]*><\/script>/g, '')
     .replaceAll('loading="lazy"', 'loading="eager"')
@@ -736,6 +764,8 @@ frame.addEventListener('load', () => {
     e.preventDefault();
     const target = e.target;
     if (mode === 'preview') {
+      const story = target.closest('[data-story]');
+      if (story) { openStory(Number(story.dataset.story)); return; }
       const btn = target.closest('[data-photo]');
       if (btn) {
         const photo = album()?.photos[Number(btn.dataset.photo)];
@@ -1700,39 +1730,109 @@ for (const [id, pattern] of [
     });
 $('ungroup').onclick = () => commit(() => ungroup(album().photos, selected));
 setupDrive({ upload, openFiles: () => $('upload-input').click() });
-function renderBlockList() {
-  const a = album(), list = $('block-list');
-  const units = blocks(a.photos);
-  list.replaceChildren();
-  for (const [index, block] of (a.storyBlocks || []).entries()) {
-    const field = el('fieldset', {}, el('legend', {text: '區塊 ' + (index + 1)}));
-    const kind = el('select', {'aria-label':'區塊類型'});
-    for (const [value, text] of [['text','內文'],['heading','標題'],['divider','分隔線']])
-      kind.append(el('option', {value,text}));
-    kind.value = block.kind;
-    const position = el('select', {'aria-label':'插入位置'});
-    position.append(el('option', {value:0,text:'相簿開頭'}));
-    units.forEach((unit, i) => position.append(el('option',{value:i+1,text:'接在「' + unit.at(-1).alt + '」之後'})));
-    position.value = Math.min(units.length, block.position);
-    const body = el('textarea', {'aria-label':'區塊文字',maxlength:5000,rows:3,placeholder:'輸入文字'});
-    body.value = block.text;
-    body.hidden = block.kind === 'divider';
-    kind.onchange = () => {commit(() => block.kind = kind.value); renderBlockList();};
-    position.onchange = () => commit(() => block.position = Number(position.value));
-    body.oninput = () => commit(() => block.text = body.value, 'block-' + index);
-    field.append(kind, position, body, el('button', {text:'移除區塊', onclick:() => {
-      commit(() => a.storyBlocks.splice(index,1)); renderBlockList();
-    }}));
-    list.append(field);
-  }
+const storyDragType = 'application/x-frame-story';
+function storyDropTarget(target, a, position, before) {
+  target.addEventListener('dragover', event => {
+    if (!event.dataTransfer.types.includes(storyDragType)) return;
+    event.preventDefault();
+    target.classList.add('story-target');
+  });
+  target.addEventListener('dragleave', event => {
+    if (!target.contains(event.relatedTarget)) target.classList.remove('story-target');
+  });
+  target.addEventListener('drop', event => {
+    target.classList.remove('story-target');
+    if (!event.dataTransfer.types.includes(storyDragType)) return;
+    event.preventDefault();
+    const payload = event.dataTransfer.getData(storyDragType);
+    if (!/^\d+$/.test(payload)) return;
+    const index = Number(payload), block = a.storyBlocks?.[index];
+    if (!block || block === before) return;
+    commit(() => dropStory(a,index,position,before));
+    focusStory(block);
+  });
 }
-$('block-open').onclick = () => {
-  if (!album()) return;
-  renderBlockList();
+function storyCard(a, index, count) {
+  const block = a.storyBlocks[index], position = slot(block,count);
+  const card = el('article', {class:'story-card', 'aria-label':kinds[block.kind] || '內文'});
+  const edit = el('button', {class:'story-surface', 'aria-label':'編輯區塊內容', onclick:() => openStory(index)});
+  edit.innerHTML = storyMarkup(block,index,false);
+  if (hasText(block.kind) && !block.text) edit.append('輸入區塊文字…');
+  const peers = storyLayout(a,count)[position];
+  const controls = el('div', {class:'story-tools'}, el('strong',{text:kinds[block.kind] || '內文'}));
+  for (const [direction,label] of [[-1,'上移'],[1,'下移']]) {
+    const button = el('button',{text:label, onclick:() => {
+      commit(() => shiftStory(a,index,direction,count));
+      focusStory(block);
+    }});
+    button.disabled = direction < 0 ? !position && peers[0] === index : position === count && peers.at(-1) === index;
+    controls.append(button);
+  }
+  controls.append(el('button',{text:'複製', onclick:() => {
+    const copy = clone(block);
+    commit(() => a.storyBlocks.splice(index+1,0,copy));
+    focusStory(copy);
+  }}),el('button',{text:'移除', onclick:() => commit(() => a.storyBlocks.splice(index,1))}));
+  const handle = el('span',{class:'story-handle',draggable:'true',title:'拖到其他區塊前，或拖到照片群組後',text:'⠿ 拖曳'});
+  handle.ondragstart = event => {
+    event.dataTransfer.setData(storyDragType,String(index));
+    event.dataTransfer.effectAllowed = 'move';
+  };
+  handle.ondragend = () => document.querySelectorAll('.story-target').forEach(n=>n.classList.remove('story-target'));
+  controls.prepend(handle);
+  storyDropTarget(card,a,position,block);
+  card.append(edit,controls);
+  return card;
+}
+function focusStory(block) {
+  const index = album().storyBlocks.indexOf(block);
+  $('photo-board').querySelector('[data-story="'+index+'"]')?.closest('button')?.focus();
+}
+function openStory(index, position) {
+  const a = album();
+  if (!a) return;
+  const units = blocks(a.photos);
+  if (index === undefined) {
+    commit(() => (a.storyBlocks ||= []).push({kind:'text',text:'',position:position ?? units.length}));
+    index = a.storyBlocks.length - 1;
+  }
+  const block = a.storyBlocks[index];
+  if (!block) return;
+  const panel = $('block-list');
+  const preview = el('div',{class:'story-sample'});
+  const body = el('textarea', {rows:5,maxlength:5000,placeholder:'輸入在相簿中顯示的內容'});
+  body.value = block.text || '';
+  const textLabel = el('label',{class:'field'},'區塊文字',body);
+  const url = el('input',{type:'url',placeholder:'https://',maxlength:2048});
+  url.value = block.url || '';
+  const urlLabel = el('label',{class:'field story-url'},'連結網址',url);
+  const urlError = el('small', {class:'error'});
+  urlLabel.append(urlError);
+  url.oninput = () => {commit(() => block.url = url.value,'story-url-'+index); refresh();};
+  const refresh = () => {
+    preview.innerHTML = storyMarkup(block,index,false);
+    urlLabel.hidden = block.kind !== 'link';
+    urlError.textContent = block.kind === 'link' && !storyLink(block.url) ? '請填入完整 HTTPS 網址，訪客才能看到按鈕。' : '';
+    textLabel.hidden = !hasText(block.kind);
+    align.hidden = textLabel.hidden;
+  };
+  function setting(label, options, selected, apply) {
+    const select = el('select');
+    for (const [value,text] of Object.entries(options)) select.append(el('option',{value,text}));
+    select.value = selected;
+    select.onchange = () => {commit(() => apply(select.value)); refresh();};
+    return el('label',{class:'field'},label,select);
+  }
+  const kind = setting('區塊類型',kinds,block.kind,value => block.kind = value);
+  const locations = {0:'相簿開頭'};
+  units.forEach((unit,i) => locations[i+1] = '接在「' + unit.at(-1).alt + '」之後');
+  const location = setting('插入位置', locations, slot(block,units.length),value => block.position = Number(value));
+  const size = setting('尺寸',{small:'小',normal:'標準',large:'大'},block.size || 'normal',value => block.size = value);
+  const align = setting('文字對齊',{left:'靠左',center:'置中',right:'靠右'},block.align || 'left',value => block.align = value);
+  body.oninput = () => {commit(() => block.text = body.value,'story-'+index); refresh();};
+  panel.replaceChildren(kind,location,textLabel,urlLabel,size,align,preview);
+  refresh();
   $('block-dialog').showModal();
-};
-$('block-add').onclick = () => {
-  commit(() => (album().storyBlocks ||= []).push({kind:'text',text:'',position:blocks(album().photos).length}));
-  renderBlockList();
-  $('block-list').lastElementChild.querySelector('textarea').focus();
-};
+  if (!textLabel.hidden) body.focus();
+}
+$('block-open').onclick = () => openStory();
