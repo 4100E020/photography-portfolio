@@ -1830,7 +1830,36 @@ function openStory(index, position) {
   const size = setting('尺寸',{small:'小',normal:'標準',large:'大'},block.size || 'normal',value => block.size = value);
   const align = setting('文字對齊',{left:'靠左',center:'置中',right:'靠右'},block.align || 'left',value => block.align = value);
   body.oninput = () => {commit(() => block.text = body.value,'story-'+index); refresh();};
-  panel.replaceChildren(kind,location,textLabel,urlLabel,size,align,preview);
+  const tools = el('details',{class:'story-options'},el('summary',{text:'章節組合與跨相簿複製'}));
+  const addChapter = el('button',{text:'在此區塊後加入標題＋內文',onclick:() => {
+    const additions = [{kind:'heading',text:'章節標題'}, {kind:'text',text:''}]
+      .map(item => ({...item,position:slot(block,units.length)}));
+    commit(() => a.storyBlocks.splice(index+1,0,...additions));
+    $('block-dialog').close();
+    openStory(index+1);
+  }});
+  tools.append(addChapter);
+  const destinations = state.albums.filter(other => other !== a);
+  if (destinations.length) {
+    const destination = el('select',{'aria-label':'目的相簿'});
+    for (const other of destinations) destination.append(el('option',{value:other._id,text:other.title}));
+    const where = el('select',{'aria-label':'目的相簿位置'},el('option',{value:'end',text:'相簿末尾'}),el('option',{value:'start',text:'相簿開頭'}));
+    const feedback = el('p',{role:'status'});
+    const copy = el('button',{text:'複製到目的相簿',onclick:() => {
+      const target = state.albums.find(item => item._id === destination.value);
+      if (!target) return;
+      const copy = clone(block);
+      copy.position = where.value === 'start' ? 0 : blocks(target.photos).length;
+      commit(() => {
+        const items = target.storyBlocks ||= [];
+        if (where.value === 'start') items.unshift(copy);
+        else items.push(copy);
+      });
+      feedback.textContent = '已複製到「' + target.title + '」';
+    }});
+    tools.append(el('label',{class:'field'},'目的相簿',destination),where,copy,feedback);
+  }
+  panel.replaceChildren(kind,location,textLabel,urlLabel,size,align,preview,tools);
   refresh();
   $('block-dialog').showModal();
   if (!textLabel.hidden) body.focus();

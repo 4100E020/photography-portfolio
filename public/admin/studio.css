@@ -2143,3 +2143,7 @@ body.locked > :not(#entry) { display:none!important }
 .story-target{outline:3px solid #597b59;outline-offset:-3px}
 .story-url{grid-column:1/-1}
 @media(pointer:coarse){.story-handle{display:none}.story-tools button{min-height:44px}}
+.story-options{grid-column:1/-1;border-block-start:1px solid var(--line,#ddd);padding-top:.75rem}
+.story-options summary{cursor:pointer;padding:.4rem 0}
+.story-options[open]{display:grid;gap:.6rem}
+.story-options [role=status]:empty{display:none}

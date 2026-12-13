@@ -7,7 +7,7 @@ const submit = gate.querySelector('button');
 
 async function openStudio() {
   const remote = await cloud.info();
-  const { startStudio } = await import('./studio.js?v=story4');
+  const { startStudio } = await import('./studio.js?v=story4b');
   await startStudio(remote);
   document.body.classList.remove('locked');
   gate.hidden = true;
