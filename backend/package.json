@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "aws4fetch": "1.0.20",
+    "esbuild": "0.28.2",
+    "postgres": "4.3.0"
+  }
+}

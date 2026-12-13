@@ -1,10 +1,11 @@
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
-import { readDraft, writeDraft } from './drafts.mjs';
+import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
+import * as cloud from './cloud.mjs';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=design1';
-import { initDesigner, quickControls } from './designer.mjs?v=design1';
+import { home, album as albumPage } from '../assets/render.mjs?v=cloud1';
+import { initDesigner } from './designer.mjs?v=cloud1';
 import { setupHome, ordered } from './home-editor.mjs?v=design1';
 const $ = (id) => document.getElementById(id);
 const clone = (value) => structuredClone(value);
@@ -14,19 +15,30 @@ const esc = (value) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c],
   );
 let remoteImages = {};
-const syncChannel =
-    typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('frame-photography-studio') : null,
-  sessionId = crypto.randomUUID();
-let savePaused = false;
-if (syncChannel)
-  syncChannel.onmessage = (e) => {
-    if (e.data?.sessionId !== sessionId) {
-      savePaused = true;
-      clearTimeout(saveTimer);
-      status('另一分頁有新草稿，自動儲存已暫停', true);
-      error('另一個工作室分頁已儲存新內容。請先匯出此分頁需要保留的版本，再重新整理，以免互相覆寫。');
-    }
-  };
+let localStamp = null,
+  cloudRevision = 0,
+  cloudSaved = -1,
+  noticeTimer;
+function flash(message, bad = false) {
+  const node = $('notice');
+  node.textContent = message;
+  node.hidden = false;
+  node.classList.toggle('failed', bad);
+  clearTimeout(noticeTimer);
+  noticeTimer = setTimeout(() => (node.hidden = true), bad ? 8500 : 3700);
+}
+function connection() {
+  const signed = cloud.signedIn();
+  $('account').textContent = signed ? '雲端管理' : '登入雲端';
+  $('save').textContent = signed ? '儲存到雲端' : '儲存草稿';
+  $('connection').textContent = signed
+    ? cloudSaved === revision
+      ? '已同步雲端 · 版本 ' + cloudRevision
+      : '本機自動儲存 · 按「儲存到雲端」同步'
+    : '本機自動儲存 · 登入後可跨裝置同步';
+  $('signed-in').hidden = !signed;
+  $('sign-in').hidden = signed;
+}
 let state,
   activeAlbumId,
   activePhotoId = null,
@@ -71,7 +83,7 @@ function status(message, failed = false) {
 }
 function error(message = '') {
   $('error').textContent = message;
-  if (message) $('error').scrollIntoView({ block: 'nearest' });
+  if (message) flash(message, true);
 }
 function friendly(e) {
   const names = {
@@ -99,39 +111,53 @@ function ensureIds() {
 }
 function queueSave() {
   clearTimeout(saveTimer);
-  if (savePaused) {
-    status('自動儲存已暫停，請先匯出備份', true);
-    return;
-  }
-  status('正在儲存草稿…');
-  saveTimer = setTimeout(() => {
-    const snapshot = clone(state),
-      referenced = new Set([
-        snapshot.site.hero,
-        ...snapshot.albums.flatMap((a) => [a.cover, ...a.photos.map((p) => p.image)]),
-      ]),
-      items = [...assets].filter(([path]) => referenced.has(path)),
-      version = revision;
-    saveChain = saveChain
-      .catch(() => {})
-      .then(async () => {
-        try {
-          await writeDraft({
-            version: 1,
-            state: snapshot,
-            assets: items,
-            savedAt: new Date().toISOString(),
-          });
-          savedRevision = version;
-          syncChannel?.postMessage({ sessionId });
-          if (revision === version) status('草稿已存至此裝置');
-        } catch (e) {
-          status('草稿未儲存，請匯出備份', true);
-          error('無法儲存草稿：' + e.message + '。請先匯出備份，避免關閉後遺失。');
-        }
-      });
-  }, 350);
+  connection();
+  status('正在儲存…');
+  saveTimer = setTimeout(() => void flushLocal(), 260);
 }
+function flushLocal() {
+  clearTimeout(saveTimer);
+  const version = revision,
+    stamp = crypto.randomUUID(),
+    savedAt = new Date().toISOString();
+  const paths = cloud.references(state);
+  const value = {
+    version: 1,
+    stamp,
+    savedAt,
+    state: clone(state),
+    assets: [...assets].filter(([k]) => paths.has(k)),
+    cloudRevision,
+    cloudSynced: revision === cloudSaved,
+    activeSlug: album()?.slug,
+    mode,
+  };
+  saveChain = saveChain.then(async () => {
+    try {
+      await writeDraft(value, localStamp);
+      localStamp = stamp;
+      savedRevision = version;
+      if (version === revision)
+        status(
+          '本機已儲存 ' +
+            new Date(savedAt).toLocaleTimeString('zh-TW', {
+              hour: '2-digit',
+              minute: '2-digit',
+              hour12: false,
+            }),
+        );
+      return true;
+    } catch (e) {
+      status('本機儲存失敗', true);
+      error(e.message + ' 請下載 ZIP 備份，或登入後儲存到雲端。');
+      return false;
+    }
+  });
+  return saveChain;
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && state && savedRevision !== revision) void flushLocal();
+});
 function commit(change, group = '', inspect = true) {
   const now = Date.now();
   if (!group || group !== lastGroup || now - lastEdit > 650) {
@@ -174,8 +200,11 @@ function updatePhoto(patch, group = '', inspect = false) {
     inspect,
   );
 }
+new ResizeObserver(([entry]) =>
+  document.documentElement.style.setProperty('--header-height', entry.target.offsetHeight + 'px'),
+).observe(document.querySelector('.studio-header'));
 const designer = initDesigner();
-const refreshQuick = quickControls(activePhoto, (patch) => updatePhoto(patch, Object.keys(patch)[0]));
+
 const homePanel = setupHome({
   get: () => state,
   edit: commit,
@@ -279,6 +308,13 @@ function render(inspect = true, updateFrame = true) {
   for (const id of ['album-details', 'album-controls', 'upload', 'view-board', 'view-preview'])
     $(id).hidden = isHome;
   $('hero-upload').disabled = busy;
+  $('context-title').textContent = isHome
+    ? '首頁設計'
+    : (state.site.categories.find((c) => c.id === a?.category)?.name || '攝影專案') +
+      '　/　' +
+      (a?.published ? '列入發佈' : '私人草稿');
+  for (const key of ['save', 'account', 'backup', 'publish']) $(key).disabled = busy;
+  connection();
   $('canvas-hint').textContent = isHome
     ? '點預覽中的文字或主圖即可編輯。點作品卡片進入相簿。'
     : mode === 'preview'
@@ -524,6 +560,16 @@ function renderBoard() {
     );
     board.append(tile);
   }
+  if (a.photos.length)
+    board.append(
+      el(
+        'button',
+        { class: 'add-tile', onclick: () => $('upload').click() },
+        el('b', { text: '＋' }),
+        '加入更多照片',
+        el('small', { text: '拖入或選擇檔案' }),
+      ),
+    );
 }
 function renderInspector() {
   const p = activePhoto();
@@ -534,7 +580,15 @@ function renderInspector() {
   $('photo-alt').value = p.alt || '';
   $('photo-caption').value = p.caption || '';
   $('photo-span').value = p.span || 'normal';
-  refreshQuick();
+  $('photo-summary').textContent =
+    '寬度 ' +
+    (p.width || 100) +
+    '% · 放大 ' +
+    (p.zoom || 100) +
+    '% · ' +
+    (!p.frame || p.frame === 'none'
+      ? '無框'
+      : (p.frame === 'white' ? '白框 ' : '黑框 ') + p.frameSize + 'px');
   const grid = galleryOptions(album()).layout === 'grid',
     wide = p.span === 'wide';
   $('span-tip').textContent =
@@ -663,6 +717,8 @@ frame.addEventListener('load', () => {
 new ResizeObserver(scheduleFit).observe($('preview-wrap'));
 async function confirmRemove(title, copy, action = '確認移除') {
   $('confirm-accept').textContent = action;
+  $('confirm-accept').className =
+    action === '確認移除' || action === '以本機取代雲端' ? 'danger' : 'primary';
   $('confirm-title').textContent = title;
   $('confirm-copy').textContent = copy;
   return await new Promise((resolve) => {
@@ -1009,8 +1065,6 @@ function renderCategories() {
   }
 }
 $('site-settings').onclick = () => {
-  const form = $('site-form');
-  for (const key of ['name', 'headline', 'intro']) form.elements[key].value = state.site[key] || '';
   categoryDraft = clone(state.site.categories);
   $('category-error').textContent = '';
   renderCategories();
@@ -1026,15 +1080,17 @@ $('add-category').onclick = () => {
 };
 $('site-form').onsubmit = (e) => {
   e.preventDefault();
-  const data = Object.fromEntries(new FormData(e.currentTarget));
   commit(() => {
-    Object.assign(state.site, data);
     state.site.categories = clone(categoryDraft);
   });
   $('site-dialog').close();
 };
 document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => $(b.dataset.close).close()));
-$('import').onclick = () => $('import-input').click();
+$('backup').onclick = () => $('backup-dialog').showModal();
+$('import').onclick = () => {
+  $('backup-dialog').close();
+  $('import-input').click();
+};
 $('import-input').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file || busy) return;
@@ -1057,7 +1113,7 @@ $('import-input').onchange = async (e) => {
       site: json('content/site.json'),
       albums: manifest.albums.map((s) => json('content/albums/' + s + '.json')),
     };
-    validate(data.site, data.albums);
+    validateDraft(data);
     const newAssets = [];
     for (const entry of entries)
       if (entry.name.startsWith('public/uploads/')) {
@@ -1103,6 +1159,7 @@ $('import-input').onchange = async (e) => {
   }
 };
 $('export').onclick = async () => {
+  $('backup-dialog').close();
   if (!state || busy) return;
   const button = $('export');
   button.disabled = true;
@@ -1122,7 +1179,6 @@ $('export').onclick = async () => {
         data: JSON.stringify(a, null, 2) + '\n',
       });
     }
-    validate(data.site, data.albums);
     entries.push({ name: 'content/site.json', data: JSON.stringify(data.site, null, 2) + '\n' });
     const used = new Set([
       data.site.hero,
@@ -1146,7 +1202,7 @@ $('export').onclick = async () => {
     });
     entries.push({
       name: '如何使用.txt',
-      data: '這是視覺工作室的草稿備份，不是公開網站。\n可交給 Codex 協助發佈到 photography-portfolio 儲存庫。\n相簿資料夾應以此匯出的完整清單取代，才能套用刪除相簿的操作。\n新照片位於 public/uploads；既有圖片仍引用原儲存庫。\n',
+      data: '這是視覺工作室的草稿備份，不是公開網站。\n在作品工作室匯入後，使用管理金鑰登入雲端即可發佈。\n相簿資料夾應以此匯出的完整清單取代，才能套用刪除相簿的操作。\n新照片位於 public/uploads；既有圖片仍引用原儲存庫。\n',
     });
     const zip = await createZip(entries);
     if (zip.size > 250 * 1024 * 1024 || entries.length > 5000)
@@ -1168,6 +1224,14 @@ $('export').onclick = async () => {
   }
 };
 window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if ($('design-dialog').open) $('design-apply').click();
+    else if ($('details-dialog').open) $('details-form').requestSubmit();
+    else if ($('site-dialog').open) $('site-form').requestSubmit();
+    if (!document.querySelector('dialog[open]')) $('save').click();
+    return;
+  }
   if (document.querySelector('dialog[open]')) return;
   const input = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
   if (!input && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
@@ -1176,7 +1240,13 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
-  if (busy || revision !== savedRevision) {
+  if (
+    busy ||
+    revision !== savedRevision ||
+    $('design-dialog').open ||
+    $('details-dialog').open ||
+    $('site-dialog').open
+  ) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -1194,6 +1264,9 @@ async function init() {
     }
     if (draft?.version === 1 && draft.state?.site && Array.isArray(draft.state.albums)) {
       state = draft.state;
+      localStamp = stamp(draft);
+      cloudRevision = draft.cloudRevision || 0;
+      cloudSaved = draft.cloudSynced ? 0 : -1;
       assets = new Map(draft.assets || []);
       for (const [path, blob] of assets) urls.set(path, URL.createObjectURL(blob));
       status('已還原此裝置草稿');
@@ -1201,14 +1274,216 @@ async function init() {
       const r = await fetch('./demo.json', { cache: 'no-store' });
       if (!r.ok) throw new Error('無法載入網站資料');
       state = await r.json();
-      status('已載入網站內容');
+      status('已載入示範內容');
     }
     ensureIds();
-    activeAlbumId = (state.albums.find((a) => !a.published && a.photos.length) || state.albums[0])?._id;
+    mode = draft?.mode === 'home' ? 'home' : 'board';
+    activeAlbumId = (
+      state.albums.find((a) => a.slug === draft?.activeSlug) ||
+      state.albums.find((a) => !a.published && a.photos.length) ||
+      state.albums[0]
+    )?._id;
     render();
   } catch (e) {
     status('無法開啟工作室', true);
     error(e.message);
   }
 }
+function validateDraft(data) {
+  // Allow unfinished homepage text without relaxing checks on links, layout or image references.
+  const copy = clone(data);
+  for (const key of ['name', 'headline', 'intro', 'subtitle', 'about', 'heroAlt'])
+    if (!copy.site[key]?.trim()) copy.site[key] = '草稿';
+  copy.site.instagram = '';
+  copy.site.email = '';
+  for (const a of copy.albums) {
+    for (const key of ['title', 'coverAlt', 'description']) if (!a[key]?.trim()) a[key] = '草稿';
+    for (const p of a.photos) if (!p.alt?.trim()) p.alt = a.title;
+  }
+  validate(copy.site, copy.albums);
+}
+function snapshot() {
+  const result = clone(state);
+  for (const a of result.albums) {
+    delete a._id;
+    a.coverAlt = a.coverAlt?.trim() || a.title;
+    for (const p of a.photos) {
+      delete p._id;
+      if (!p.alt?.trim()) p.alt = a.title;
+    }
+  }
+  return result;
+}
+const progress = (msg) => ($('progress-label').textContent = msg);
+$('waiting').oncancel = (e) => e.preventDefault();
+async function runCloud(action) {
+  if (busy) return;
+  busy = true;
+  error();
+  $('cloud-error').textContent = '';
+  progress('正在連線…');
+  $('waiting').showModal();
+  try {
+    await action();
+  } catch (e) {
+    if ($('cloud-dialog').open) $('cloud-error').textContent = friendly(e);
+    else error(friendly(e));
+  } finally {
+    busy = false;
+    $('waiting').close();
+    connection();
+    if (state) render(false, false);
+  }
+}
+async function refreshAccount() {
+  const info = await cloud.info();
+  $('remote-status').textContent = info.revision
+    ? '雲端版本 ' +
+      info.revision +
+      ' · ' +
+      new Date(info.saved_at).toLocaleString('zh-TW') +
+      '。' +
+      (info.published_revision ? '目前公開版本 ' + info.published_revision + '。' : '尚未從工作室發佈。')
+    : '還沒有雲端草稿。按「儲存到雲端」上傳這台裝置的編輯內容。';
+  $('load-cloud').disabled = !info.revision;
+  if (info.revision !== cloudRevision) cloudSaved = -1;
+  if (info.revision && cloudRevision === 0) $('remote-status').textContent += ' 這個瀏覽器尚未同步。';
+}
+$('account').onclick = () => {
+  $('cloud-error').textContent = '';
+  connection();
+  $('cloud-dialog').showModal();
+  if (cloud.signedIn()) runCloud(refreshAccount);
+};
+$('login').onclick = () => $('key-file').click();
+$('key-file').onchange = (e) => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  if (!file) return;
+  runCloud(async () => {
+    await cloud.login(file, $('remember').checked);
+    connection();
+    await refreshAccount();
+  });
+};
+$('logout').onclick = () =>
+  runCloud(async () => {
+    await cloud.logout();
+    $('cloud-dialog').close();
+    flash('已登出，這個瀏覽器仍保有本機草稿。');
+  });
+$('load-cloud').onclick = async () => {
+  if (
+    !(await confirmRemove(
+      '載入雲端草稿？',
+      '目前編輯內容會被雲端版本取代。你可先下載 ZIP，或載入後按復原。',
+      '載入雲端',
+    ))
+  )
+    return;
+  runCloud(async () => {
+    const remote = await cloud.loadCloud(progress);
+    validateDraft(remote.data);
+    for (const [path, blob] of remote.assets) {
+      assets.set(path, blob);
+      if (urls.has(path)) URL.revokeObjectURL(urls.get(path));
+      urls.set(path, URL.createObjectURL(blob));
+    }
+    commit(() => {
+      state = remote.data;
+      cloudRevision = remote.revision;
+      ensureIds();
+      activeAlbumId = (state.albums.find((a) => !a.published && a.photos.length) || state.albums[0])
+        ?._id;
+      activePhotoId = null;
+      selected.clear();
+      mode = 'board';
+    });
+    cloudSaved = revision;
+    $('cloud-dialog').close();
+    const ok = await flushLocal();
+    if (ok) flash('雲端版本 ' + cloudRevision + ' 已載入並存至本機');
+  });
+};
+async function syncCloud(release = false) {
+  const data = snapshot(),
+    version = revision;
+  if (release) validate(data.site, data.albums);
+  else validateDraft(data);
+  const localOK = await flushLocal();
+  const remote = await cloud.info();
+  if (remote.revision !== cloudRevision) {
+    cloudSaved = -1;
+    if (
+      !(await confirmRemove(
+        '雲端已有不同版本',
+        '雲端版本 ' +
+          remote.revision +
+          ' 儲存於 ' +
+          new Date(remote.saved_at).toLocaleString('zh-TW') +
+          '。如要保留它，請取消並從「雲端管理」載入。繼續會用本機內容取代雲端草稿。',
+        '以本機取代雲端',
+      ))
+    )
+      return;
+  }
+  if (cloudSaved !== version || !cloudRevision) {
+    const result = await cloud.saveCloud(data, assets, remote.revision, progress);
+    cloudRevision = result.revision;
+    cloudSaved = version;
+    await flushLocal();
+  }
+  if (release) {
+    progress('正在發佈作品…');
+    await cloud.publish(cloudRevision);
+    flash('已發佈版本 ' + cloudRevision + ' · 重新整理公開網站即可查看');
+  } else flash('雲端已儲存 · 版本 ' + cloudRevision + (localOK ? '' : ' · 本機儲存仍有問題'));
+}
+$('save').onclick = async () => {
+  if (!state || busy) return;
+  if (cloud.signedIn()) return runCloud(() => syncCloud());
+  error();
+  if (await flushLocal()) flash('已儲存到這個瀏覽器。登入雲端後可跨裝置編輯。');
+};
+$('push-cloud').onclick = () => {
+  $('cloud-dialog').close();
+  $('save').click();
+};
+$('publish').onclick = () => {
+  if (!cloud.signedIn()) {
+    $('account').click();
+    $('cloud-error').textContent = '請先登入，完成後再按「發佈」。';
+    return;
+  }
+  error();
+  const list = $('release-list');
+  list.replaceChildren();
+  for (const a of ordered(state.albums)) {
+    const box = el('input', { type: 'checkbox' });
+    box.checked = a.published;
+    box.disabled = !a.photos.length;
+    box.value = a._id;
+    list.append(
+      el(
+        'label',
+        { class: 'check-label' },
+        box,
+        el('span', { text: a.title + ' · ' + a.photos.length + ' 張' }),
+      ),
+    );
+  }
+  const hero = state.albums.flatMap((a) => a.photos).find((p) => p.image === state.site.hero);
+  $('release-note').textContent =
+    '首頁主圖會獨立公開 · ' + (hero?.alt || state.site.heroAlt) + '。取消勾選會從網站下架相簿。';
+  $('publish-dialog').showModal();
+};
+$('confirm-publish').onclick = () => {
+  const ids = new Set([...$('release-list').querySelectorAll('input:checked')].map((box) => box.value));
+  if (state.albums.some((a) => a.published !== ids.has(a._id)))
+    commit(() => {
+      for (const a of state.albums) a.published = ids.has(a._id);
+    });
+  $('publish-dialog').close();
+  runCloud(() => syncCloud(true));
+};
 init();

@@ -1,116 +1,34 @@
 # FRAME 攝影作品集
 
-目前狀態：可執行的前台、後台試用與部署原始碼已完成。GitHub 帳號 4100E020 已確認連接，儲存庫為 [4100E020/photography-portfolio](https://github.com/4100E020/photography-portfolio)。OAuth Worker 尚未部署；正式後台儲存仍待完成登入服務設定。FRAME 是暫用名稱；圖片是本專案原創的示意插畫，不是攝影作品。
+[公開網站](https://4100e020.github.io/photography-portfolio/) · [作品工作室](https://4100e020.github.io/photography-portfolio/admin/studio.html)
 
-## 開啟預覽
+## 開始編輯
 
-需要 Node.js 22 或以上版本。
+- 進入「工作室登入」，舊的管理網址也會導向同一套工作室。從左側開啟相簿或選「編輯首頁」。手機上相簿列可左右滑動。
+- 點照片下的「編輯」調整裁切、九宮格、黑白框與位置。按「儲存調整」才會套用。兩指可縮放，按「移動位置」可在欄內拖曳。勾多張後按「批次加框」只會更新框色和粗細。
+- 版面寬度可設為所在欄的 20–100%，頂部留白 0–240px。裁切縮放為 100–400%。若照片完全符合原比例，放大後才有拖曳空間。邊框為 0–80px，每側最多占照片寬度的 20%。
+- 「編輯首頁」提供主圖、標題、介紹、色調、欄寬、合作連結、相簿與區塊順序。點預覽中的文字可定位欄位。裝置選單用於模擬不同寬度，無法模擬真實鉸鏈。
+- 照片可一次上傳 50 張，支援 JPG、PNG、WebP 和 AVIF。每張原檔上限 12 MB、1 億像素。上傳前在瀏覽器重製至長邊最多 2400px。可用 WebP 時優先採用，若瀏覽器回傳 PNG 或 JPEG 便依實際格式保存。請另行保留原始檔案。
 
-```sh
-npm ci
-npm run dev
-```
+## 儲存、換裝置與發佈
 
-開啟 http://127.0.0.1:4173 。後台在 `/admin/`，可選「試用後台操作」再按「登入」。試用後台資料是獨立的暫存資料，初始相簿使用示意內容，不會更動前台或 GitHub。正式使用需要完成下面的帳號連接。
+1. 未登入時「儲存草稿」會把當下編輯寫入此瀏覽器的 IndexedDB。一般編輯也會自動寫入。相片調整或專案資料對話框要先按儲存才算完成。⌘ / Ctrl + S 可立即儲存。
+2. 點「登入雲端」，選擇單獨保管的管理金鑰 JSON。切勿提交金鑰到 GitHub 或與作品集一起分享。未勾選保持登入時只在該分頁保存工作階段。登入後按「儲存到雲端」同步目前草稿與照片。編輯時仍自動保存本機副本。
+3. 換裝置時登入後選「載入雲端」。若這台裝置有不同內容，先按「備份」下載 ZIP。「載入雲端」取代本機編輯內容，「儲存到雲端」則以本機內容更新雲端草稿。出現版本衝突時請確認方向。登出不會移除這個瀏覽器的本機草稿，請用私人裝置。
+4. 點「發佈」核對要公開的相簿，再按「儲存並發佈」。首頁、主圖及聯絡方式會一起發佈。首頁主圖不受相簿勾選狀態限制。訪客點開可看完整的網頁版照片，請先在來源檔移除敏感內容。
+5. 取消勾選後重新發佈可下架相簿。下架不會清除私人儲存中的檔案。先前已公開的影像可能仍在瀏覽器快取中。工作室保留單一雲端草稿和最近一次公開版本，不是完整的版本歷史。
+6. ZIP 備份可跨裝置還原。匯入上限 250 MB、5000 項，請使用工作室匯出的原始 ZIP。復原與重做保留最近 50 個步驟，重新整理後不會保留步驟歷史。早期獨立試用頁面沒有持久儲存，已離開的試用頁面無法補救。原視覺工作室的本機草稿與 ZIP 可繼續使用。localhost、127.0.0.1 和 GitHub Pages 各自有獨立的本機儲存空間。
 
-```sh
-npm run check
-npm run build
-```
+## 架構
 
-`dist/` 是網站產物，不能直接修改。修改來源內容後重新執行 build；本機預覽沒有自動重新建置功能。
+- GitHub Pages 提供網頁與應用程式，GitHub Actions 驗證及建置。照片和文字發佈由 Neon 處理，無需建立新的 Git commit。
+- 前台從 public/assets/api.mjs 設定的端點讀取 /public。動態相簿網址使用 ?album=代碼，也支援原有靜態相簿網址。JavaScript 或資料服務無法使用時僅有靜態示範版。分享預覽的靜態中繼資料不隨 API 內容更新。
+- 工作室與前台共用 public/assets/render.mjs、gallery.mjs 和 content.mjs。public/admin/drafts.mjs 在同一筆交易內檢查版本、寫入編輯狀態與照片，防止另一分頁的舊內容覆蓋新內容。
+- Neon 新加坡專案使用 Node.js 24 Function、PostgreSQL 與私有 photos 儲存桶。backend/schema.sql 定義草稿、發佈快照、工作階段與圖片索引。backend/index.mjs 驗證管理金鑰，僅在伺服器保留金鑰雜湊與工作階段憑證的雜湊。工作階段最長 7 天。API 依版本比對寫入，公開圖片端點只提供當前發佈版本引用的照片。
+- 舊版試用後台與 OAuth 範例不再用於正式登入，建置不載入舊編輯器。正式發佈只使用工作室。
 
-## 架構與資料
+## 開發
 
-| 位置 | 用途 |
-| --- | --- |
-| `content/site.json` | 攝影分類、個人介紹、首頁封面、配色、欄數、間距與區塊順序 |
-| `content/albums/*.json` | 每個攝影專案獨立檔案，包含封面、分類、介紹、公開狀態與排序後的照片清單 |
-| `public/uploads/` | 後台上傳的網頁用來源照片 |
-| `src/model.mjs` | 資料驗證、路徑處理與輸出轉義 |
-| `src/images.mjs` | 自動旋轉、多尺寸 WebP 輸出及 srcset |
-| `public/assets/render.mjs` | 首頁、相簿與工作室預覽共用 HTML 樣板。建置時透過 `src/templates.mjs` 產生獨立靜態頁面 |
-| `public/assets/` | 響應式樣式、分類篩選與鍵盤／觸控看圖 |
-| `src/cms-config.json` | Decap CMS 後台欄位與 GitHub 設定 |
-| `public/admin/` | 後台啟動頁、即時欄位預覽、固定版本 CMS 與授權文件 |
-| `auth/` | 可部署的 GitHub OAuth 登入 Worker；尚未部署 |
-| `.github/workflows/pages.yml` | 檢查內容、產生網站並部署至 GitHub Pages |
-| `tests/` | 內容、路徑、圖片處理與 OAuth 的測試 |
+使用 Node.js 22 以上。根目錄執行 npm ci、npm run check、npm run dev。本機預覽位於 http://127.0.0.1:4173/ 。建置輸出至 dist，編輯程式後重新執行 npm run build。本機網頁與正式站使用同一個 API，登入後儲存至雲端和發佈均會操作正式資料。
 
-前台不需要常駐資料庫或執行伺服器。後台透過 GitHub 寫入內容，每次發佈都有 Git 提交紀錄；可由 GitHub 還原舊版本。修改 JSON 不會直接暴露在前台，必須通過建置與部署。
-
-目前適合個人精選攝影作品集。大量 RAW 原檔、數萬張交件照片應存放於獨立圖庫或物件儲存服務，再擴充媒體介面，不應放進 Git 儲存庫。
-
-## 視覺工作室
-
-正式入口：`/admin/studio.html`。管理入口也提供「開啟視覺工作室」按鈕。
-
-- 左側切換／搜尋相簿，中間縮圖編排，右側調整選取照片。照片可使用拖曳把手排序，手機也可使用前移／後移按鈕。
-- 一次最多加入 50 張 JPG、PNG、WebP 或 AVIF（單張 ≤12 MB），在瀏覽器轉成最長邊不超過 2400px 的圖片；優先使用 WebP，編碼器不支援時自動接受 PNG 或改用 JPEG／PNG。副檔名與備份匯入依實際 MIME 格式處理，PNG 透明度可保留。原始檔案不被修改。
-- 按照片下方的「編輯」，或直接點網頁預覽中的照片。可選原比例、1:1、4:5、3:2、2:3、4:3、16:9、9:16 或自訂寬高比。按「看原圖」比較，按「套用」才更新草稿。
-- 拖曳構圖、雙指縮放或拉動 100–400% 滑桿。可用九宮格及方向鍵微調。原比例且未放大時，完整畫面沒有裁切空間。裁切是相簿版面效果，點開大圖仍能看完整照片。發佈前請先在來源檔移除不希望訪客看到的內容。
-- 版面寬度為所在欄的 20–100%。按「移動位置」可在欄內拖曳，滿寬時先縮到 80%。左右位置依剩餘空間計算，另可保留 0–240px 頂部留白。
-- 可用無框、白框或黑框，粗細 0–80px。窄欄最多使用欄內照片寬度的 20% 作為單側邊框。「批次加框」只更新選取照片的框色和粗細。「套用全部設定」也會複製裁切、縮放及欄內位置。
-- 按「編輯首頁」後可點預覽文字定位欄位、換主圖、調整主圖版型、編輯文案、合作信箱與 Instagram。可重排作品、關於、聯絡區塊與相簿，設定色調、欄數和間距。預覽只列出勾選公開的相簿，主圖獨立顯示。
-- 每本相簿獨立設定 1–4 欄、0–64px 間距、自由跨欄／整齊網格／單欄故事，以及三種背景。網格內按「顯示跨欄」可切換為自由跨欄。單欄和窄螢幕以一欄顯示。
-- 網頁預覽使用與前台相同的相簿樣式及欄位，提供桌機、平板、手機與折疊外螢幕寬度；這是螢幕寬度預覽，不是鉸鏈實機模擬。
-- 編輯以 IndexedDB 自動保存於目前瀏覽器，儲存失敗會顯示錯誤；復原／重做保留最近 50 個操作，操作歷史不跨重新整理保留。另一分頁更新同一草稿時暫停自動儲存，避免靜默覆寫。
-- 可匯出包含 JSON 內容與新照片的 ZIP，再以「匯入備份」還原（接受工作室原始匯出的未重新壓縮 ZIP，最大 250 MB）。既有照片繼續引用原儲存庫中的檔案；ZIP 不是獨立網站副本。
-- 匯出帶有完整相簿清單。正式套用時須依清單同步刪除舊相簿，不能只覆蓋新增檔案。
-
-依目前決定，正式登入與 GitHub 發佈尚未啟用。視覺工作室不會更動公開網站；「公開此專案」只改草稿設定。瀏覽器資料清除後可能遺失草稿，換裝置前請匯出備份。
-
-## 日常管理（進階 CMS，正式登入待設定）
-
-1. 開啟正式網站的 `/admin/`，使用具有儲存庫寫入權限的 GitHub 帳號登入。
-2. 先在「網站與排版」設定名稱、聯絡方式與攝影分類。分類可新增及拖曳排序，分類代碼建立後請保持穩定。
-3. 進入「攝影專案／相簿」，新增專案、選擇分類、挑選封面與上傳照片。照片清單可以拖曳排序，單張照片可選一般或跨欄。
-4. 調整專案的「首頁排序」數字。預設不公開；準備完成後開啟「公開此專案」。
-5. 在編輯流程儲存草稿、標示就緒，再發佈。發佈後等 GitHub Actions 成功，公開網站才會更新。草稿有獨立分支／PR，網站不會自動展示未合併內容。
-
-排版選項包括編輯式跨欄、等寬網格、單欄大圖、桌機 2–4 欄、8–64px 間距、三種配色、封面焦點、照片順序與首頁三個區塊順序。這是響應式版型編輯，並非任意座標的畫布拖放工具。
-
-圖片請使用 JPG、PNG、WebP、AVIF 或 TIFF，單檔不超過 12 MB、像素不超過一億。不要上傳 RAW 或 SVG；示意 SVG 僅放在程式管理的 assets 目錄。建置會自動旋轉與產生 480、960、1600、2400px 以內的 WebP，較小來源不放大；WebP 不保留來源 EXIF。網站產物不包含 uploads 來源檔。
-
-若使用公開 GitHub 儲存庫，儲存庫裡的來源照片和資料本身可被他人查看；「未公開」只控制前台展示。機密客戶照片需另外採用有存取控制的儲存方案。
-
-## 連接 GitHub 與正式發佈
-
-已確認 GitHub 帳號為 4100E020，並建立 photography-portfolio 儲存庫。OAuth 服務設定尚待完成。不要把密碼、token 或 Client Secret 貼進聊天、程式碼或 GitHub 儲存庫。
-
-1. 連接 GitHub，選定或新建儲存庫，把本專案推送至 `main`。
-2. 在 GitHub 儲存庫 Settings → Pages，把部署來源設為 GitHub Actions。
-3. 建立 GitHub OAuth App：Homepage URL 設為網站 URL，Authorization callback URL 設為實際 Worker URL 加 `/callback`。
-4. 將 `auth/wrangler.toml` 中的 `ADMIN_ORIGIN` 設為後台所在的 HTTPS origin（不帶路徑），例如 `https://owner.github.io`；設定實際 `GITHUB_REPO`、`GITHUB_CLIENT_ID`。Client Secret 必須用 Worker secret 保存。
-5. 在 Cloudflare 帳號登入後，於 `auth/` 執行下列指令部署登入服務。尚未執行；正式部署前需確認使用的帳號與服務。
-
-```sh
-npx wrangler secret put GITHUB_CLIENT_SECRET
-npx wrangler deploy
-```
-
-6. 在 GitHub Repository variables 新增 `AUTH_BASE_URL`，內容為 Worker 的 HTTPS origin。
-7. 重新執行 Pages workflow。Workflow 自動帶入儲存庫名稱和 GitHub Pages 子路徑。測試正式登入 → 上傳 → 儲存草稿 → 發佈 → Actions 成功 → 公開網站看到新照片。
-
-公開儲存庫預設只要求 `public_repo` OAuth scope。若改用私有儲存庫，必須確認 GitHub Pages 帳號方案可用，並同步調整 Worker 的 `GITHUB_SCOPE` 和 CMS 的 `auth_scope` 為 `repo`。OAuth App 的權限範圍依 GitHub OAuth 設計，不是限定單一 repo 的 GitHub App；Worker 會額外檢查目標儲存庫的寫入權限。
-
-OAuth Worker 使用隨機 state、Secure/HttpOnly Cookie、固定回傳 origin、來源視窗檢查與儲存庫權限驗證。Client Secret 僅存在伺服器環境。正式 GitHub 登入與發佈仍需要實際服務的端到端驗證，目前測試使用 mock GitHub 回應。
-
-若選擇其他託管 OAuth 服務，可換掉 `backend.base_url`，不必重寫前台或內容模型。
-
-## 已驗證與尚待驗證
-
-- 13 項自動測試通過，包括草稿不進公開輸出、分類關聯、重複網址、HTML 轉義、GitHub Pages 子路徑、WebP 多尺寸及 OAuth 拒絕未授權帳號。
-- 瀏覽器已驗證桌機、768px、375px、344px 寬度，沒有水平溢出；已操作分類篩選、獨立相簿、照片檢視器及 Escape 回復焦點。
-- 已開啟 Decap 後台試用、新增相簿表單與媒體管理介面。尚未驗證實際 GitHub 上傳、草稿 PR、合併發佈與 OAuth 實際登入。
-- 折疊裝置使用 viewport-segments media queries 避開鉸鏈分區。不支援該 API 時採一般響應式排列。尚未用實際折疊手機或鉸鏈模擬器驗證，不能宣稱涵蓋所有機型與姿態。
-- CMS 操作介面含第三方 Decap 的標準元件；手機的 CMS 編輯體驗仍需後續實機測試。前台不受 CMS JavaScript 載入影響。
-
-## 第三方元件與來源
-
-Decap CMS 3.8.3 使用固定版本並隨網站提供，避免每次登入依賴 CDN。建置會從 npm 官方 registry 下載 `decap-cms@3.8.3`，驗證固定的 archive SHA-512 與 script SHA-256 後複製至網站；編譯後的大型 JavaScript 不放入 Git 歷史。來源為 npm 官方 registry 的 `decap-cms@3.8.3`，授權見 `public/admin/DECAP-LICENSE.txt` 與 `decap-cms.js.LICENSE.txt`。圖片處理使用 sharp，版本固定於 package-lock.json。
-
-- [Decap GitHub backend](https://decapcms.org/docs/github-backend/)
-- [Decap OAuth proxy contract](https://decapcms.org/docs/backends-overview/)
-- [GitHub Pages deployment](https://docs.github.com/en/pages/getting-started-with-github-pages/creating-a-github-pages-site)
-- [Viewport Segments API](https://developer.chrome.com/blog/viewport-segments-api-shipped)
+後端原始碼在 backend，獨立執行 npm ci。部署時使用 esbuild 將 backend/index.mjs 打包為 Node.js 24 的 ESM index.mjs，使用 node:module 的 createRequire 加入相容的 require，再將 index.mjs 放在部署 ZIP 根目錄。Neon 服務自動提供資料庫和物件儲存環境變數。另需在函式秘密變數設定 OWNER_HASH，值為管理金鑰中 key 字串的 SHA-256 十六進位摘要。更換金鑰時應一併撤銷既有工作階段。金鑰不包含在此原始碼中。

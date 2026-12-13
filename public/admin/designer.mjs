@@ -76,20 +76,6 @@ function bind(root, get, set) {
   });
 }
 const frameControls = options('frame', frameOptions) + range('frameSize');
-export function quickControls(get, change) {
-  const root = $('quick-photo');
-  root.innerHTML = range('width') + range('align') + frameControls;
-  const refresh = () => reflect(root, { ...PHOTO_DEFAULTS, ...get() });
-  bind(
-    root,
-    () => ({ ...PHOTO_DEFAULTS, ...get() }),
-    (patch) => {
-      change(patch);
-      refresh();
-    },
-  );
-  return refresh;
-}
 export function initDesigner() {
   const dialog = $('design-dialog'),
     root = $('design-fields'),
@@ -284,7 +270,7 @@ export function initDesigner() {
     $('design-title').textContent = batch ? '批次加框 · ' + count + ' 張' : '編輯照片';
     $('copy-design').hidden = batch || count < 2;
     $('copy-design').textContent = '套用全部設定到 ' + count + ' 張';
-    $('design-apply').textContent = batch ? '套用到 ' + count + ' 張' : '套用';
+    $('design-apply').textContent = batch ? '套用到 ' + count + ' 張' : '儲存調整';
     $('reset-design').textContent = batch ? '移除邊框' : '全部重設';
     $('reset-design').onclick = () => patch(batch ? { frame: 'none', frameSize: 12 } : PHOTO_DEFAULTS);
     dialog.classList.toggle('framing', batch);

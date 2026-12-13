@@ -6,12 +6,12 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>FRAME 視覺工作室</title>
     <link rel="icon" href="../assets/favicon.svg" />
-    <link rel="stylesheet" href="../assets/gallery.css?v=design1" />
-    <link rel="stylesheet" href="./studio.css?v=design1" />
+    <link rel="stylesheet" href="../assets/gallery.css?v=cloud1" />
+    <link rel="stylesheet" href="./studio.css?v=cloud1" />
   </head>
   <body>
     <header class="studio-header">
-      <a class="studio-brand" href="../">FRAME<span> / 視覺工作室</span></a>
+      <a class="studio-brand" href="../"><i aria-hidden="true"></i>FRAME<span>工作室</span></a>
       <div class="save-state">
         <span id="save-dot"></span><span id="save-status" role="status">載入作品中…</span>
       </div>
@@ -19,18 +19,71 @@
         <button id="undo" aria-label="復原" title="復原 Ctrl/⌘ Z" disabled>↶ <span>復原</span></button
         ><button id="redo" aria-label="重做" title="重做 Ctrl/⌘ Shift Z" disabled>
           ↷ <span>重做</span></button
-        ><button id="import">匯入備份</button
-        ><input id="import-input" type="file" accept=".zip,application/zip" hidden /><button
-          id="export"
-          class="primary"
-        >
-          匯出作品集 ↓
-        </button>
+        ><button id="backup" disabled>備份</button>
+        <button id="account" disabled>登入雲端</button>
+        <button id="save" disabled title="儲存草稿 ⌘ / Ctrl + S">儲存草稿</button>
+        <button id="publish" class="primary" disabled>發佈 ↗</button>
       </div>
     </header>
     <div class="draft-banner">
-      本機草稿 · 只儲存在此瀏覽器，匯出備份後可換裝置。 <a href="./">返回管理入口 ↗</a>
+      <span id="connection">本機自動儲存</span
+      ><a href="../" target="_blank" rel="noopener">查看公開網站 ↗</a>
     </div>
+    <div id="notice" role="status" hidden></div>
+    <dialog id="backup-dialog">
+      <div class="dialog-heading">
+        <h2>作品備份</h2>
+        <button data-close="backup-dialog" aria-label="關閉備份">✕</button>
+      </div>
+      <p>ZIP 保留相簿、排版及上傳的照片。還原前會再次確認。</p>
+      <div class="dialog-footer">
+        <button id="import">匯入備份</button><button id="export" class="primary">下載 ZIP</button>
+      </div>
+    </dialog>
+    <input id="import-input" type="file" accept=".zip,application/zip" hidden />
+    <dialog id="cloud-dialog">
+      <div class="dialog-heading">
+        <h2>雲端工作室</h2>
+        <button data-close="cloud-dialog" aria-label="關閉雲端">✕</button>
+      </div>
+      <div id="sign-in">
+        <p>登入後按「儲存到雲端」，即可在其他裝置繼續編輯。照片會保存在私人空間，直到你確認發佈。</p>
+        <label class="check-label"
+          ><input type="checkbox" id="remember" />在這台私人裝置保持登入 7 天</label
+        >
+        <button class="primary wide-button" id="login">選擇管理金鑰登入</button>
+        <input type="file" id="key-file" accept=".json,application/json" hidden />
+        <p>選取 FRAME-管理金鑰.json。請妥善保管，勿與作品備份一起分享。</p>
+      </div>
+      <div id="signed-in" hidden>
+        <p id="remote-status"></p>
+        <p>
+          要保留手上的編輯，請選「儲存到雲端」。要在新裝置接續編輯，請選「載入雲端」。登出後本機草稿仍會保留。
+        </p>
+        <div class="dialog-footer">
+          <button id="logout">登出</button><button id="load-cloud">載入雲端</button
+          ><button class="primary" id="push-cloud">儲存到雲端</button>
+        </div>
+      </div>
+      <p id="cloud-error" class="error" role="alert"></p>
+    </dialog>
+    <dialog id="publish-dialog">
+      <div class="dialog-heading">
+        <h2>確認發佈</h2>
+        <button data-close="publish-dialog" aria-label="關閉發佈">✕</button>
+      </div>
+      <p>首頁主圖、聯絡資料及下列勾選的相簿會公開。點開照片可看完整畫面，裁切不會遮住原圖內容。</p>
+      <div id="release-list"></div>
+      <p id="release-note"></p>
+      <div class="dialog-footer">
+        <button data-close="publish-dialog">取消</button
+        ><button class="primary" id="confirm-publish">儲存並發佈</button>
+      </div>
+    </dialog>
+    <dialog id="waiting">
+      <h2 id="progress-label">正在同步…</h2>
+      <progress></progress>
+    </dialog>
     <main class="workspace">
       <aside class="album-sidebar">
         <button id="home-mode">⌂　編輯首頁</button>
@@ -43,14 +96,14 @@
         /></label>
         <nav id="album-list" aria-label="攝影專案"></nav>
         <div class="sidebar-bottom">
-          <button id="site-settings">網站名稱與分類</button>
-          <p>草稿保留在這個瀏覽器。<br />換裝置前請先匯出備份。</p>
+          <button id="site-settings">管理攝影分類</button>
+          <p>⌘ / Ctrl + S 儲存草稿<br />⌘ / Ctrl + Z 復原</p>
         </div>
       </aside>
       <section class="editor-main" aria-label="相簿編排">
         <div class="editor-title">
           <div>
-            <p class="eyebrow">PORTFOLIO　/　作品集</p>
+            <p class="eyebrow"><span id="context-title">作品集</span></p>
             <h2 id="album-title">相簿編輯</h2>
           </div>
           <button id="album-details">專案資料 ↗</button>
@@ -122,10 +175,10 @@
             <p>拖入照片，或按「加入照片」批次上傳。</p>
           </div>
           <div id="preview-wrap" hidden>
-            <iframe id="preview" title="相簿響應式預覽" sandbox="allow-same-origin"></iframe>
+            <iframe id="preview" title="網站預覽" sandbox="allow-same-origin"></iframe>
           </div>
         </div>
-        <div class="bottom-note"><span id="photo-count"></span><span>公開網站尚未更新</span></div>
+        <div class="bottom-note"><span id="photo-count"></span><span>儲存草稿不會公開作品</span></div>
         <p id="error" class="error" role="alert"></p>
       </section>
       <aside class="inspector" aria-label="編輯工具">
@@ -150,7 +203,7 @@
             <span id="photo-index"></span>
           </div>
           <button class="primary wide-button" id="design-photo">裁切、尺寸與邊框 ↗</button>
-          <div id="quick-photo"></div>
+          <div id="photo-summary"></div>
           <label class="field"
             >版面寬度<select id="photo-span">
               <option value="normal">一般欄寬</option>
@@ -240,25 +293,19 @@
           </select></label
         ><label class="field">首頁順序<input name="order" type="number" step="1" required /></label
         ><label class="check-label"><input name="published" type="checkbox" />發佈時公開此專案</label>
-        <p class="field-hint">這個開關只編輯草稿。匯出並正式發佈後才會更新網站。</p>
+        <p class="field-hint">有照片後即可勾選。按「發佈」並確認後才會公開。</p>
         <div class="dialog-footer">
           <button id="delete-album" type="button" class="danger">刪除相簿</button
-          ><button type="submit" class="primary">套用資料</button>
+          ><button type="submit" class="primary">儲存資料</button>
         </div>
       </form>
     </dialog>
     <dialog id="site-dialog">
       <form id="site-form">
         <div class="dialog-heading">
-          <h2>網站名稱與分類</h2>
+          <h2>管理攝影分類</h2>
           <button type="button" data-close="site-dialog" aria-label="關閉網站設定">✕</button>
         </div>
-        <label class="field">網站名稱<input name="name" required maxlength="80" /></label
-        ><label class="field"
-          >首頁主標<textarea name="headline" rows="2" required maxlength="150"></textarea></label
-        ><label class="field"
-          >首頁介紹<textarea name="intro" rows="3" required maxlength="5000"></textarea>
-        </label>
         <div class="dialog-heading">
           <h3>攝影分類</h3>
           <button id="add-category" type="button">＋ 新增分類</button>
@@ -266,7 +313,7 @@
         <div id="category-editor"></div>
         <p id="category-error" class="error" role="alert"></p>
         <div class="dialog-footer">
-          <span></span><button type="submit" class="primary">套用設定</button>
+          <span></span><button type="submit" class="primary">儲存分類</button>
         </div>
       </form>
     </dialog>
@@ -275,7 +322,7 @@
         <h2 id="confirm-title">確認移除？</h2>
         <p id="confirm-copy"></p>
         <div class="dialog-footer">
-          <button value="cancel">保留</button
+          <button value="cancel">取消</button
           ><button id="confirm-accept" value="confirm" class="danger">確認移除</button>
         </div>
       </form>
@@ -283,11 +330,11 @@
     <dialog id="export-dialog">
       <form method="dialog">
         <h2>作品集已匯出</h2>
-        <p>ZIP 包含相簿資料、網站設定及新上傳的網頁用照片，可用來備份或交給我發佈。</p>
-        <p>公開網站尚未更新；直接在電腦開啟 ZIP 不會自動發佈。</p>
+        <p>ZIP 包含相簿資料、網站設定及新上傳的網頁用照片，可在其他裝置匯入。</p>
+        <p>儲存草稿不會公開作品；直接在電腦開啟 ZIP 不會自動發佈。</p>
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./studio.js?v=design1"></script>
+    <script type="module" src="./studio.js?v=cloud1"></script>
   </body>
 </html>
