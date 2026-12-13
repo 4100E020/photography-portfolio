@@ -6,10 +6,17 @@
     <meta name="robots" content="noindex,nofollow" />
     <title>FRAME 視覺工作室</title>
     <link rel="icon" href="../assets/favicon.svg" />
-    <link rel="stylesheet" href="../assets/gallery.css?v=round2" />
-    <link rel="stylesheet" href="./studio.css?v=cloud1" />
+    <link rel="stylesheet" href="../assets/gallery.css?v=studio3" />
+    <link rel="stylesheet" href="./studio.css?v=studio3" />
   </head>
-  <body>
+  <body class="locked">
+    <section id="entry" aria-labelledby="entry-title">
+      <a href="../">← 回作品集</a><h1 id="entry-title">工作室登入</h1>
+      <p>使用管理金鑰開啟雲端草稿。</p>
+      <label><input type="checkbox"> 在這台私人裝置保持登入 7 天</label>
+      <input type="file" accept=".json,application/json" hidden>
+      <button class="primary">開啟雲端工作室</button><p role="status"></p>
+    </section>
     <header class="studio-header">
       <a class="studio-brand" href="../"><i aria-hidden="true"></i>FRAME<span>工作室</span></a>
       <div class="save-state">
@@ -139,8 +146,10 @@
             />
           </div>
         </div>
+        <dialog id="block-dialog"><h2>相簿區塊</h2><div id="block-list"></div>
+          <button id="block-add">＋ 新增區塊</button><button data-close="block-dialog">完成</button></dialog>
         <div id="album-controls" class="layout-bar">
-          <label
+          <button id="block-open">文字與分隔區塊</button><label
             >排列<select id="gallery-layout">
               <option value="editorial">自由跨欄</option>
               <option value="grid">整齊網格</option>
@@ -229,6 +238,7 @@
           ><label class="field"
             >照片說明<textarea id="photo-caption" rows="3" placeholder="讓讀者了解這張照片…"></textarea>
           </label>
+          <label class="field">說明字級<select id="caption-size"><option value="14">小 · 14px</option><option value="18">中 · 18px</option><option value="24">大 · 24px</option><option value="32">特大 · 32px</option></select></label>
           <div class="photo-actions">
             <button id="move-before">← 前移</button><button id="move-after">後移 →</button
             ><button id="duplicate-photo">複製</button
@@ -379,6 +389,6 @@
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./studio.js?v=round2"></script>
+    <script type="module" src="./entry.mjs?v=studio3"></script>
   </body>
 </html>

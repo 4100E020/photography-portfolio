@@ -39,7 +39,7 @@ async function api(path, { method = 'GET', data, token = session?.token, binary 
   if (res.status === 401) reset();
   if (!res.ok) {
     const message = (await res.json().catch(() => null))?.error;
-    throw Error(message || '雲端服務暫時無法使用。');
+    throw Object.assign(Error(message || '雲端服務暫時無法使用。'), {status:res.status});
   }
   return binary ? res.blob() : res.json();
 }

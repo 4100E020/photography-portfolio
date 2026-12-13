@@ -102,3 +102,6 @@
 .gallery-layout .photo-group>.photo{grid-column:auto}
 .gallery-layout .photo-group[data-pattern=story]>.photo:first-child,.gallery-layout .photo-group[data-pattern=story]>.photo:last-child{grid-column:1/-1}
 @media(max-width:600px){.gallery-layout>.photo-group{grid-template-columns:minmax(0,1fr)}}
+
+.gallery-layout .story-copy,.gallery-layout .story-divider { grid-column:1/-1; width:100%; margin:0; white-space:pre-line; overflow-wrap:anywhere }
+.gallery-layout .story-divider { border:0; border-top:1px solid currentColor; opacity:.4 }

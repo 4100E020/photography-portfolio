@@ -1,15 +1,15 @@
-import { groupPhotos, ungroup, moveBlock } from '../assets/groups.mjs';
+import { blocks, groupPhotos, ungroup, moveBlock } from '../assets/groups.mjs';
 import { setupDrive } from './drive-picker.mjs';
 import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
-import * as cloud from './cloud.mjs?v=round2';
+import * as cloud from './cloud.mjs?v=studio3';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=round2';
+import { home, album as albumPage } from '../assets/render.mjs?v=studio3';
 import { initDesigner } from './designer.mjs?v=cloud1';
-import { setupHome, ordered } from './home-editor.mjs?v=round2';
+import { setupHome, ordered } from './home-editor.mjs?v=studio3';
 const $ = (id) => document.getElementById(id);
 const clone = (value) => structuredClone(value);
 const esc = (value) =>
@@ -37,7 +37,7 @@ function connection() {
   $('connection').textContent = signed
     ? cloudSaved === revision
       ? '已同步雲端 · 版本 ' + cloudRevision
-      : '本機自動儲存 · 按「儲存到雲端」同步'
+      : syncIssue || '等待自動同步至雲端'
     : '本機自動儲存 · 登入後可跨裝置同步';
   $('signed-in').hidden = !signed;
   $('sign-in').hidden = signed;
@@ -112,7 +112,53 @@ function ensureIds() {
     for (const p of a.photos) p._id = crypto.randomUUID();
   }
 }
+let syncTimer, writing, syncIssue = '', paused = false, sessionLocked = false;
+function lockStudio() {
+  if (sessionLocked) return;
+  sessionLocked = true;
+  document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
+  document.body.classList.add('locked');
+  $('entry').hidden = false;
+  $('entry').querySelector('[role=status]').textContent = '請重新登入以載入雲端草稿。';
+  $('entry').querySelector('button').onclick = () => location.reload();
+}
+function scheduleSync(delay = 1000) {
+  clearTimeout(syncTimer);
+  if (paused || sessionLocked) return;
+  syncTimer = setTimeout(autoSync, delay);
+}
+async function autoSync() {
+  if (paused || sessionLocked || cloudSaved === revision) return;
+  if (!cloud.signedIn()) return lockStudio();
+  if (writing || busy) return scheduleSync();
+  const version = revision;
+  writing = (async () => {
+    try {
+      const data = snapshot();
+      validateDraft(data);
+      const result = await cloud.saveCloud(data, new Map(assets), cloudRevision, message => status(message));
+      cloudRevision = result.revision;
+      cloudSaved = version;
+      syncIssue = '';
+      await flushLocal();
+      if (revision !== version) scheduleSync();
+    } catch (err) {
+      if (!cloud.signedIn()) return lockStudio();
+      if (err.status === 409) paused = true;
+      syncIssue = paused ? '版本衝突 · 請開啟雲端管理選擇版本' : '尚未同步 · ' + friendly(err);
+      if (!paused && (!navigator.onLine || !err.status || err.status >= 500)) scheduleSync(15000);
+    } finally {
+      writing = null;
+      connection();
+    }
+  })();
+  await writing;
+}
+window.addEventListener('online', () => scheduleSync(0));
+window.addEventListener('pageshow', () => { if (state && !cloud.signedIn()) lockStudio(); });
+setInterval(() => { if (state && !cloud.signedIn()) lockStudio(); }, 5000);
 function queueSave() {
+  scheduleSync();
   clearTimeout(saveTimer);
   connection();
   status('正在儲存…');
@@ -563,6 +609,13 @@ function renderBoard() {
             (p.span === 'wide' && galleryOptions(a).layout === 'editorial' ? ' · 整列' : ''),
         }),
       ),
+      el('button', {text: p.caption || '＋ 照片說明', onclick: event => {
+        event.stopPropagation();
+        activePhotoId = p._id;
+        renderInspector();
+        $('photo-caption').focus();
+        $('photo-caption').scrollIntoView({block:'center'});
+      }}),
       el('div', { class: 'tile-order' }, edit, el('div', {}, handle, before, after)),
     );
     if (p.group)
@@ -589,6 +642,7 @@ function renderInspector() {
   if (!p) return;
   $('photo-index').textContent = `${album().photos.indexOf(p) + 1} / ${album().photos.length}`;
   $('photo-alt').value = p.alt || '';
+  $('caption-size').value = p.captionSize || 14;
   $('photo-caption').value = p.caption || '';
   $('photo-span').value = p.span || 'normal';
   $('photo-summary').textContent =
@@ -890,6 +944,7 @@ for (const [id, key, type] of [
     }, id),
   );
 $('photo-alt').oninput = () => updatePhoto({ alt: $('photo-alt').value }, 'alt');
+$('caption-size').onchange = () => updatePhoto({ captionSize: Number($('caption-size').value) });
 $('photo-caption').oninput = () => updatePhoto({ caption: $('photo-caption').value }, 'caption');
 $('use-span').onclick = () =>
   commit(() => {
@@ -1283,6 +1338,7 @@ window.addEventListener('beforeunload', (e) => {
   if (
     busy ||
     revision !== savedRevision ||
+    (!sessionLocked && cloudSaved !== revision && revision > 0) ||
     $('design-dialog').open ||
     $('details-dialog').open ||
     $('site-dialog').open
@@ -1291,7 +1347,7 @@ window.addEventListener('beforeunload', (e) => {
     e.returnValue = '';
   }
 });
-async function init() {
+export async function startStudio(remoteStatus) {
   try {
     try {
       remoteImages = await fetch('./image-manifest.json').then((r) => (r.ok ? r.json() : {}));
@@ -1316,6 +1372,20 @@ async function init() {
       state = await r.json();
       status('已載入示範內容');
     }
+    if (remoteStatus.revision && (!draft?.state || draft.cloudSynced)) {
+      const remote = await cloud.loadCloud(status);
+      state = remote.data;
+      assets = remote.assets;
+      for (const url of urls.values()) URL.revokeObjectURL(url);
+      urls.clear();
+      for (const [path, blob] of assets) urls.set(path, URL.createObjectURL(blob));
+      cloudRevision = remote.revision;
+      cloudSaved = revision;
+      status('已載入雲端草稿');
+    } else if (draft?.state && remoteStatus.revision !== cloudRevision) {
+      paused = true;
+      syncIssue = '此裝置有未同步草稿 · 請在雲端管理選擇版本';
+    }
     ensureIds();
     mode = draft?.mode === 'home' ? 'home' : 'board';
     activeAlbumId = (
@@ -1324,9 +1394,9 @@ async function init() {
       state.albums[0]
     )?._id;
     render();
+    if (paused) { $('account').click(); } else if (cloudSaved === revision) await flushLocal(); else if (draft?.state) scheduleSync();
   } catch (e) {
-    status('無法開啟工作室', true);
-    error(e.message);
+    throw e;
   }
 }
 function validateDraft(data) {
@@ -1364,6 +1434,7 @@ async function runCloud(action) {
   progress('正在連線…');
   $('waiting').showModal();
   try {
+    await writing;
     await action();
   } catch (e) {
     if ($('cloud-dialog').open) $('cloud-error').textContent = friendly(e);
@@ -1371,6 +1442,7 @@ async function runCloud(action) {
   } finally {
     busy = false;
     $('waiting').close();
+    if (!cloud.signedIn()) lockStudio();
     connection();
     if (state) render(false, false);
   }
@@ -1457,6 +1529,7 @@ $('load-cloud').onclick = async () => {
       mode = 'board';
     });
     cloudSaved = revision;
+    paused = false; syncIssue = '';
     $('cloud-dialog').close();
     const ok = await flushLocal();
     if (ok) flash('雲端版本 ' + cloudRevision + ' 已載入並存至本機');
@@ -1557,6 +1630,7 @@ async function syncCloud(release = false) {
     const result = await cloud.saveCloud(data, assets, remote.revision, progress);
     cloudRevision = result.revision;
     cloudSaved = version;
+    paused = false; syncIssue = '';
     await flushLocal();
   }
   if (release) {
@@ -1626,4 +1700,39 @@ for (const [id, pattern] of [
     });
 $('ungroup').onclick = () => commit(() => ungroup(album().photos, selected));
 setupDrive({ upload, openFiles: () => $('upload-input').click() });
-init();
+function renderBlockList() {
+  const a = album(), list = $('block-list');
+  const units = blocks(a.photos);
+  list.replaceChildren();
+  for (const [index, block] of (a.storyBlocks || []).entries()) {
+    const field = el('fieldset', {}, el('legend', {text: '區塊 ' + (index + 1)}));
+    const kind = el('select', {'aria-label':'區塊類型'});
+    for (const [value, text] of [['text','內文'],['heading','標題'],['divider','分隔線']])
+      kind.append(el('option', {value,text}));
+    kind.value = block.kind;
+    const position = el('select', {'aria-label':'插入位置'});
+    position.append(el('option', {value:0,text:'相簿開頭'}));
+    units.forEach((unit, i) => position.append(el('option',{value:i+1,text:'接在「' + unit.at(-1).alt + '」之後'})));
+    position.value = Math.min(units.length, block.position);
+    const body = el('textarea', {'aria-label':'區塊文字',maxlength:5000,rows:3,placeholder:'輸入文字'});
+    body.value = block.text;
+    body.hidden = block.kind === 'divider';
+    kind.onchange = () => {commit(() => block.kind = kind.value); renderBlockList();};
+    position.onchange = () => commit(() => block.position = Number(position.value));
+    body.oninput = () => commit(() => block.text = body.value, 'block-' + index);
+    field.append(kind, position, body, el('button', {text:'移除區塊', onclick:() => {
+      commit(() => a.storyBlocks.splice(index,1)); renderBlockList();
+    }}));
+    list.append(field);
+  }
+}
+$('block-open').onclick = () => {
+  if (!album()) return;
+  renderBlockList();
+  $('block-dialog').showModal();
+};
+$('block-add').onclick = () => {
+  commit(() => (album().storyBlocks ||= []).push({kind:'text',text:'',position:blocks(album().photos).length}));
+  renderBlockList();
+  $('block-list').lastElementChild.querySelector('textarea').focus();
+};

@@ -2121,3 +2121,9 @@ progress {
   }
 }
 .group-tag{display:block;padding:0 10px 8px;color:var(--accent);font-size:11px}#release-history{display:grid;gap:6px}#drive-dialog button{white-space:normal;margin:5px 2px}#drive-message{white-space:pre-line}
+
+body.locked > :not(#entry) { display:none!important }
+#entry { max-width:26rem; margin:12vh auto; padding:2rem; display:grid; gap:1rem }
+#entry[hidden] {display:none}
+#block-list fieldset {display:grid;gap:.65rem;margin:1rem 0;padding:1rem}
+#block-list textarea {width:100%}
