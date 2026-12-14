@@ -2147,3 +2147,10 @@ body.locked > :not(#entry) { display:none!important }
 .story-options summary{cursor:pointer;padding:.4rem 0}
 .story-options[open]{display:grid;gap:.6rem}
 .story-options [role=status]:empty{display:none}
+
+#entry form,#entry .entry-file{display:grid;gap:.65rem}
+#entry input[type=password],#entry input[type=file]{width:100%;min-width:0;min-height:44px;box-sizing:border-box}
+#entry input[type=password]{padding:.65rem;border:1px solid var(--line,#aaa);border-radius:.45rem;font:inherit}
+#entry .entry-remember{display:flex;gap:.45rem;align-items:center;font-size:.9rem}
+#entry .entry-file{border-top:1px solid var(--line,#ddd);padding-top:1rem}
+#entry [role=status]:empty{display:none}

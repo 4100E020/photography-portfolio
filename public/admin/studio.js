@@ -4,7 +4,7 @@ import { setupDrive } from './drive-picker.mjs';
 import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
-import * as cloud from './cloud.mjs?v=story4';
+import * as cloud from './cloud.mjs?v=login5';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
@@ -121,7 +121,7 @@ function lockStudio() {
   document.body.classList.add('locked');
   $('entry').hidden = false;
   $('entry').querySelector('[role=status]').textContent = '請重新登入以載入雲端草稿。';
-  $('entry').querySelector('button').onclick = () => location.reload();
+  $('entry').dataset.reauthenticate = 'true';
 }
 function scheduleSync(delay = 1000) {
   clearTimeout(syncTimer);
@@ -1349,6 +1349,7 @@ $('export').onclick = async () => {
   }
 };
 window.addEventListener('keydown', (e) => {
+  if (sessionLocked) return;
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if ($('design-dialog').open) $('design-apply').click();
@@ -1365,6 +1366,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('beforeunload', (e) => {
+  if (sessionLocked && revision === savedRevision) return;
   if (
     busy ||
     revision !== savedRevision ||

@@ -1,34 +1,51 @@
-import * as cloud from './cloud.mjs?v=story4';
+import * as cloud from './cloud.mjs?v=login5';
 
 const gate = document.querySelector('#entry');
+const form = document.querySelector('#entry-form');
 const message = gate.querySelector('[role=status]');
-const file = gate.querySelector('input[type=file]');
-const submit = gate.querySelector('button');
+const file = document.querySelector('#entry-file');
+const secret = document.querySelector('#entry-secret');
+const remember = document.querySelector('#entry-remember');
+const submit = form.querySelector('button');
+let entering = false;
 
-async function openStudio() {
-  const remote = await cloud.info();
-  const { startStudio } = await import('./studio.js?v=story4b');
-  await startStudio(remote);
-  document.body.classList.remove('locked');
-  gate.hidden = true;
-}
-
-async function enter(action) {
-  submit.disabled = true;
-  message.textContent = '正在連接雲端…';
+async function enter(input) {
+  if (entering) return;
+  entering = true;
+  submit.disabled = file.disabled = true;
+  message.textContent = '正在驗證雲端工作室…';
   try {
-    await action();
-    await openStudio();
+    if (input !== undefined) await cloud.login(input, remember.checked);
+    const remote = await cloud.info();
+    if (gate.dataset.reauthenticate) {
+      location.reload();
+      return;
+    }
+    const { startStudio } = await import('./studio.js?v=login5');
+    await startStudio(remote);
+    document.body.classList.remove('locked');
+    gate.hidden = true;
+    message.textContent = '';
   } catch (error) {
-    message.textContent = error.message;
+    message.textContent = error.status === 401
+      ? '登入已失效或金鑰不符。請重新貼上管理金鑰或選檔。'
+      : error.message;
   } finally {
-    submit.disabled = false;
+    entering = false;
+    submit.disabled = file.disabled = false;
   }
 }
-submit.onclick = () => cloud.signedIn() ? enter(async () => {}) : file.click();
-file.onchange = () => {
-  const key = file.files[0];
-  file.value = '';
-  if (key) enter(() => cloud.login(key, gate.querySelector('[type=checkbox]').checked));
+
+form.onsubmit = event => {
+  event.preventDefault();
+  const input = secret.value;
+  secret.value = '';
+  void enter(input);
 };
-if (cloud.signedIn()) enter(async () => {});
+file.onchange = () => {
+  const input = file.files[0];
+  file.value = '';
+  secret.value = '';
+  if (input) void enter(input);
+};
+if (cloud.signedIn()) void enter();
