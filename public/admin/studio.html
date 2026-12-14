@@ -7,23 +7,15 @@
     <title>FRAME 視覺工作室</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../assets/gallery.css?v=story4" />
-    <link rel="stylesheet" href="./studio.css?v=login5" />
+    <link rel="stylesheet" href="./studio.css?v=google6" />
   </head>
   <body class="locked">
     <section id="entry" aria-labelledby="entry-title">
       <a href="../">← 回作品集</a><h1 id="entry-title">工作室登入</h1>
-      <p>用管理金鑰登入，即可接續編輯雲端草稿。</p>
-      <form id="entry-form">
-        <label for="entry-secret">管理金鑰</label>
-        <input id="entry-secret" type="password" autocomplete="current-password" maxlength="2048"
-          spellcheck="false" autocapitalize="none" placeholder="貼上金鑰或完整 JSON" required>
-        <label class="entry-remember"><input id="entry-remember" type="checkbox"> 在這台私人裝置保持登入 7 天</label>
-        <button type="submit" class="primary">登入工作室</button>
-      </form>
-      <label class="entry-file">或選取管理金鑰檔
-        <input id="entry-file" type="file">
-      </label>
-      <small>可選取 FRAME-管理金鑰.json，或開啟該檔案，將內容貼到上方欄位。</small>
+      <p>使用管理者的 Google 帳號，接續編輯雲端草稿。</p>
+      <div id="google-signin"></div>
+      <label class="entry-remember"><input id="entry-remember" type="checkbox"> 在這台私人裝置保持登入 7 天</label>
+      <button id="retry-google" hidden>重新載入 Google 登入</button>
       <p role="status" aria-live="polite"></p>
       <noscript>登入需要啟用 JavaScript。</noscript>
     </section>
@@ -62,15 +54,6 @@
       <div class="dialog-heading">
         <h2>雲端工作室</h2>
         <button data-close="cloud-dialog" aria-label="關閉雲端">✕</button>
-      </div>
-      <div id="sign-in">
-        <p>登入後按「儲存到雲端」，即可在其他裝置繼續編輯。照片會保存在私人空間，直到你確認發佈。</p>
-        <label class="check-label"
-          ><input type="checkbox" id="remember" />在這台私人裝置保持登入 7 天</label
-        >
-        <button class="primary wide-button" id="login">選擇管理金鑰登入</button>
-        <input type="file" id="key-file" accept=".json,application/json" hidden />
-        <p>選取 FRAME-管理金鑰.json。請妥善保管，勿與作品備份一起分享。</p>
       </div>
       <div id="signed-in" hidden>
         <p id="remote-status"></p>
@@ -401,6 +384,6 @@
         <button class="primary">知道了</button>
       </form>
     </dialog>
-    <script type="module" src="./entry.mjs?v=login5"></script>
+    <script type="module" src="./entry.mjs?v=google6"></script>
   </body>
 </html>

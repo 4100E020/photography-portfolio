@@ -13,7 +13,7 @@
 ## 儲存、換裝置與發佈
 
 1. 未登入時「儲存草稿」會把當下編輯寫入此瀏覽器的 IndexedDB。一般編輯也會自動寫入。相片調整或專案資料對話框要先按儲存才算完成。⌘ / Ctrl + S 可立即儲存。
-2. 點「登入雲端」，選擇單獨保管的管理金鑰 JSON。切勿提交金鑰到 GitHub 或與作品集一起分享。未勾選保持登入時只在該分頁保存工作階段。登入後按「儲存到雲端」同步目前草稿與照片。編輯時仍自動保存本機副本。
+2. 在工作室選擇「使用 Google 帳戶登入」。伺服器只接受管理者的已驗證 Google 帳號。勾選保持登入可在私人裝置保留工作階段七天。登入後會載入雲端草稿並自動同步修改。
 3. 換裝置時登入後選「載入雲端」。若這台裝置有不同內容，先按「備份」下載 ZIP。「載入雲端」取代本機編輯內容，「儲存到雲端」則以本機內容更新雲端草稿。出現版本衝突時請確認方向。登出不會移除這個瀏覽器的本機草稿，請用私人裝置。
 4. 點「發佈」核對要公開的相簿，再按「儲存並發佈」。首頁、主圖及聯絡方式會一起發佈。首頁主圖不受相簿勾選狀態限制。訪客點開可看完整的網頁版照片，請先在來源檔移除敏感內容。
 5. 取消勾選後重新發佈可下架相簿。下架不會清除私人儲存中的檔案。先前已公開的影像可能仍在瀏覽器快取中。工作室保留單一雲端草稿和最近一次公開版本，不是完整的版本歷史。
@@ -24,11 +24,11 @@
 - GitHub Pages 提供網頁與應用程式，GitHub Actions 驗證及建置。照片和文字發佈由 Neon 處理，無需建立新的 Git commit。
 - 前台從 public/assets/api.mjs 設定的端點讀取 /public。動態相簿網址使用 ?album=代碼，也支援原有靜態相簿網址。JavaScript 或資料服務無法使用時僅有靜態示範版。分享預覽的靜態中繼資料不隨 API 內容更新。
 - 工作室與前台共用 public/assets/render.mjs、gallery.mjs 和 content.mjs。public/admin/drafts.mjs 在同一筆交易內檢查版本、寫入編輯狀態與照片，防止另一分頁的舊內容覆蓋新內容。
-- Neon 新加坡專案使用 Node.js 24 Function、PostgreSQL 與私有 photos 儲存桶。backend/schema.sql 定義草稿、發佈快照、工作階段與圖片索引。backend/index.mjs 驗證管理金鑰，僅在伺服器保留金鑰雜湊與工作階段憑證的雜湊。工作階段最長 7 天。API 依版本比對寫入，公開圖片端點只提供當前發佈版本引用的照片。
+- Neon 新加坡專案使用 Node.js 24 Function、PostgreSQL 與私有 photos 儲存桶。backend/schema.sql 定義草稿、發佈快照、工作階段與圖片索引。backend/google-login.mjs 驗證 Google ID token 與管理帳號，工作階段憑證以雜湊儲存。工作階段最長 7 天。API 依版本比對寫入，公開圖片端點只提供當前發佈版本引用的照片。
 - 舊版試用後台與 OAuth 範例不再用於正式登入，建置不載入舊編輯器。正式發佈只使用工作室。
 
 ## 開發
 
 使用 Node.js 22 以上。根目錄執行 npm ci、npm run check、npm run dev。本機預覽位於 http://127.0.0.1:4173/ 。建置輸出至 dist，編輯程式後重新執行 npm run build。本機網頁與正式站使用同一個 API，登入後儲存至雲端和發佈均會操作正式資料。
 
-後端原始碼在 backend，獨立執行 npm ci。部署時使用 esbuild 將 backend/index.mjs 打包為 Node.js 24 的 ESM index.mjs，使用 node:module 的 createRequire 加入相容的 require，再將 index.mjs 放在部署 ZIP 根目錄。Neon 服務自動提供資料庫和物件儲存環境變數。另需在函式秘密變數設定 OWNER_HASH，值為管理金鑰中 key 字串的 SHA-256 十六進位摘要。更換金鑰時應一併撤銷既有工作階段。金鑰不包含在此原始碼中。
+後端原始碼在 backend，獨立執行 npm ci。部署時使用 esbuild 將 backend/index.mjs 打包為 Node.js 24 的 ESM index.mjs，使用 node:module 的 createRequire 加入相容的 require，再將 index.mjs 放在部署 ZIP 根目錄。Neon 服務自動提供資料庫和物件儲存環境變數。登入使用 public/admin/google-client.mjs 的網站用戶端 ID 及後端的管理帳號限制。

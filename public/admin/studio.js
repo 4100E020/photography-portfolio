@@ -4,7 +4,7 @@ import { setupDrive } from './drive-picker.mjs';
 import { driveURL, platforms, external } from '../assets/links.mjs';
 import { encodePhotoCanvas, imageExtension, uploadedImageType } from './photo-encoding.mjs';
 import { readDraft, writeDraft, stamp } from './drafts.mjs?v=cloud1';
-import * as cloud from './cloud.mjs?v=login5';
+import * as cloud from './cloud.mjs?v=google6';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
@@ -41,7 +41,6 @@ function connection() {
       : syncIssue || '等待自動同步至雲端'
     : '本機自動儲存 · 登入後可跨裝置同步';
   $('signed-in').hidden = !signed;
-  $('sign-in').hidden = signed;
 }
 let state,
   activeAlbumId,
@@ -1515,17 +1514,6 @@ $('account').onclick = () => {
   connection();
   $('cloud-dialog').showModal();
   if (cloud.signedIn()) runCloud(refreshAccount);
-};
-$('login').onclick = () => $('key-file').click();
-$('key-file').onchange = (e) => {
-  const file = e.target.files[0];
-  e.target.value = '';
-  if (!file) return;
-  runCloud(async () => {
-    await cloud.login(file, $('remember').checked);
-    connection();
-    await refreshAccount();
-  });
 };
 $('logout').onclick = () =>
   runCloud(async () => {

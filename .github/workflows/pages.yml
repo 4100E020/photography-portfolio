@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci
+      - run: npm ci --prefix backend --ignore-scripts
       - run: npm test
       - name: Configure Pages
         if: github.event_name != 'pull_request'

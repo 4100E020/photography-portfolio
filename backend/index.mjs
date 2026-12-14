@@ -1,15 +1,18 @@
+import { verifyOwner } from './google-login.mjs';
 import postgres from 'postgres';
 import { AwsClient } from 'aws4fetch';
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { checkImage, imageList, publishable } from './logic.mjs';
 import { uploadedImageType } from '../public/admin/photo-encoding.mjs';
 const origins = ['https://4100e020.github.io', 'http://127.0.0.1:4173', 'http://localhost:4173'];
 const sha = (value) => createHash('sha256').update(value).digest('hex');
+// Keys issued by the retired login flow cannot authenticate in this namespace.
+const sessionDigest = token => sha('google-owner-v1:' + token);
 let db, s3;
 const json = (data, status = 200) => Response.json(data, { status });
 const fail = (status, error) => json({ error }, status);
 const conflict = () => fail(409, '雲端已有新版本，請先下載本機備份，再載入雲端。');
-const denied = () => fail(401, '請使用管理金鑰登入。');
+const denied = () => fail(401, '請使用工作室管理者的 Google 帳號登入。');
 async function storage(digest, body, type) {
   const env = process.env;
   s3 ??= new AwsClient({
@@ -49,6 +52,22 @@ async function handler(req) {
     if (!path || path.length > 180 || !/^uploads\/[a-z0-9-]+\.(png|webp|jpe?g)$/.test(path))
       return fail(400, '無效照片路徑');
   }
+  if (route === 'POST /login/google') {
+    const credential = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9._-]{1,8192})$/)?.[1];
+    if (!credential) return denied();
+    try {
+      if (!(await verifyOwner(credential))) return fail(403, '這個 Google 帳號沒有工作室管理權限。');
+    } catch (error) {
+      if (error.code === 'ERR_JWKS_TIMEOUT' || error instanceof TypeError)
+        return fail(503, '暫時無法向 Google 驗證，請稍後再試。');
+      return denied();
+    }
+    const key = randomBytes(32).toString('base64url');
+    await sql`delete from studio.sessions where expires_at<now()`;
+    const [r] =
+      await sql`insert into studio.sessions values (${sessionDigest(key)},now()+interval '7 days') returning expires_at`;
+    return json({ token: key, expires: r.expires_at });
+  }
   const token = req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
   if (route === 'GET /image' && !token) {
     const [image] =
@@ -57,17 +76,7 @@ async function handler(req) {
     return photo(image.digest, path, true);
   }
   if (!token) return denied();
-  const digest = sha(token);
-  if (route === 'POST /login') {
-    const hash = process.env.OWNER_HASH;
-    if (!hash || hash.length !== 64 || !timingSafeEqual(Buffer.from(hash), Buffer.from(digest)))
-      return denied();
-    const key = randomBytes(32).toString('base64url');
-    await sql`delete from studio.sessions where expires_at<now()`;
-    const [r] =
-      await sql`insert into studio.sessions values (${sha(key)},now()+interval '7 days') returning expires_at`;
-    return json({ token: key, expires: r.expires_at });
-  }
+  const digest = sessionDigest(token);
   const [session] = await sql`select 1 from studio.sessions where digest=${digest} and expires_at>now()`;
   if (!session) return denied();
   if (route === 'GET /history')

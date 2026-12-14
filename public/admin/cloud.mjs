@@ -1,6 +1,6 @@
 import { API } from '../assets/api.mjs';
 import { uploadedImageType } from './photo-encoding.mjs';
-const storageKey = 'frame.studio.session.1';
+const storageKey = 'frame.studio.google-session.1';
 let session;
 try {
   session =
@@ -43,20 +43,8 @@ async function api(path, { method = 'GET', data, token = session?.token, binary 
   }
   return binary ? res.blob() : res.json();
 }
-export function parseManagementKey(input) {
-  const raw = String(input ?? '').trim();
-  let key = raw;
-  if (raw.startsWith('{') && raw.length <= 2048) {
-    try { key = JSON.parse(raw).key; } catch { key = ''; }
-  }
-  if (typeof key !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(key))
-    throw Error('金鑰格式不符。請貼上管理金鑰、完整 JSON，或選取原始金鑰檔。');
-  return key;
-}
-export async function login(input, remember) {
-  if (input instanceof Blob && input.size > 2048) throw Error('檔案太大，請選取管理金鑰 JSON。');
-  const key = parseManagementKey(input instanceof Blob ? await input.text() : input);
-  const data = await api('/login', { method: 'POST', token: key });
+export async function login(credential, remember) {
+  const data = await api('/login/google', { method: 'POST', token: credential });
   reset();
   session = data;
   try {
