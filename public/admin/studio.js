@@ -8,7 +8,7 @@ import * as cloud from './cloud.mjs?v=google6';
 import { validate } from '../assets/content.mjs?v=design1';
 import { createZip, readZip } from './zip.mjs';
 import { galleryOptions, photoStyle, photoMarkup } from '../assets/gallery.mjs?v=design1';
-import { home, album as albumPage } from '../assets/render.mjs?v=story4';
+import { home, album as albumPage } from '../assets/render.mjs?v=portfolio7';
 import { initDesigner } from './designer.mjs?v=cloud1';
 import { setupHome, ordered } from './home-editor.mjs?v=story4';
 const $ = (id) => document.getElementById(id);
@@ -719,7 +719,7 @@ function renderPreview() {
   const html = (
     mode === 'home'
       ? home(state.site, ordered(state.albums.filter((a) => a.published)), base, imageURL)
-      : albumPage(state.site, album(), base, imageURL, true)
+      : albumPage(state.site, album(), base, imageURL, true, ordered(state.albums))
   )
     .replace(/<script[^>]*><\/script>/g, '')
     .replaceAll('loading="lazy"', 'loading="eager"')

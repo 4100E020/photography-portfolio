@@ -41,7 +41,7 @@ await writeFile(resolve(dist, 'index.html'), forPages(home(site, albums, base, i
 for (const a of albums) {
   const dir = resolve(dist, 'albums', a.slug);
   await mkdir(dir, { recursive: true });
-  await writeFile(resolve(dir, 'index.html'), forPages(album(site, a, base, images)));
+  await writeFile(resolve(dir, 'index.html'), forPages(album(site, a, base, images, false, albums)));
 }
 // The unified studio is the only admin interface shipped by Pages.
 for (const file of ['decap-cms-3.8.3.js', 'boot.js', 'admin.css'])

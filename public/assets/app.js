@@ -1,5 +1,6 @@
+import { bindInquiry } from './inquiry.mjs';
 import { API } from './api.mjs';
-import { home, album } from './render.mjs?v=story4';
+import { home, album } from './render.mjs?v=portfolio7';
 import { validate } from './content.mjs?v=design1';
 const base = new URL('../', import.meta.url).pathname.replace(/\/$/, '');
 async function showRelease() {
@@ -18,7 +19,7 @@ async function showRelease() {
   const item = albums.find((a) => a.slug === id);
   const src = (path) =>
     path.startsWith('uploads/') ? API + '/image?path=' + encodeURIComponent(path) : base + '/' + path;
-  const html = item ? album(site, item, base, src) : home(site, albums, base, src);
+  const html = item ? album(site, item, base, src, false, albums) : home(site, albums, base, src);
   const doc = new DOMParser().parseFromString(html, 'text/html');
   for (const card of doc.querySelectorAll('[data-slug]'))
     card.querySelector('a').href = base + '/?album=' + encodeURIComponent(card.dataset.slug);
@@ -40,6 +41,7 @@ try {
 } finally {
   document.documentElement.classList.remove('loading-release');
 }
+bindInquiry(document, new URLSearchParams(location.search));
 const grid = document.querySelector('#album-grid');
 if (grid) {
   const filters = [...document.querySelectorAll('[data-filter]')];
