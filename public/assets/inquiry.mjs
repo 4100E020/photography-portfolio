@@ -3,7 +3,6 @@ import { external, platforms } from './links.mjs';
 
 export function inquiryForm(site) {
   const channels = ['line','instagram'].filter(k => external(site[k],platforms[k][1]));
-  if (!site.email && !channels.length) return '';
   return `<details class="inquiry"><summary>整理拍攝需求</summary><form class="inquiry-form">
     <label>拍攝類型<select name="category">${site.categories.map(c => `<option value="${e(c.id)}">${e(c.name)}</option>`).join('')}</select></label>
     <label>預計日期（選填）<input type="date" name="date"></label>
@@ -38,7 +37,7 @@ export function bindInquiry(doc, search) {
     try {
       await navigator.clipboard.writeText(brief());
       fallback.hidden = true;
-      status.textContent = '已複製，可以貼到聯絡訊息。';
+      status.textContent = '已複製拍攝需求。';
     } catch {
       fallback.hidden = false;
       fallback.value = brief();
