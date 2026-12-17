@@ -16,7 +16,7 @@
     <section id="gate">
       <small class="folio">FRAME / STUDIO</small>
       <h1>試排工作室</h1>
-      <p>用管理者 Google 帳號開啟雲端草稿副本。試排只儲存在這台裝置。</p>
+      <p>用管理者 Google 帳號開啟雲端草稿副本。試排會獨立儲存到雲端，手機與電腦可接續編輯。</p>
       <div id="signin"></div>
       <p id="login-status" role="status"></p>
     </section>
@@ -31,6 +31,11 @@
           ><button id="read">閱讀預覽</button>
         </div>
       </header>
+      <div id="sync-tools" hidden style="margin: 1rem var(--pad)">
+        <span id="sync-detail" role="status"></span> <button id="retry-sync">重試同步</button
+        ><button id="use-remote" hidden>載入雲端版</button
+        ><button id="use-local" hidden>採用這台裝置的版本</button>
+      </div>
       <div id="home-desk" hidden>
         <div id="home-canvas"></div>
         <div class="about">
@@ -73,6 +78,6 @@
         </footer>
       </form>
     </dialog>
-    <script type="module" src="studio.mjs"></script>
+    <script type="module" src="studio.mjs?v=cloud1"></script>
   </body>
 </html>

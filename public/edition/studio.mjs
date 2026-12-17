@@ -1,3 +1,4 @@
+import { readLayout, saveLayout, getImage } from './sync.mjs';
 import { featureHTML } from './feature.mjs';
 import * as cloud from '../admin/cloud.mjs?v=google6';
 import { googleClientId } from '../admin/google-client.mjs';
@@ -21,7 +22,6 @@ let db,
   history = [],
   save = Promise.resolve(),
   switching = 0;
-const recordKey = () => revision + '/' + active.slug;
 const openDB = () =>
   new Promise((resolve, reject) => {
     const r = indexedDB.open('frame-edition-preview-v1', 1);
@@ -36,24 +36,87 @@ function read(key) {
     r.onerror = () => reject(r.error);
   });
 }
-function persist() {
-  const key = recordKey(),
-    record = structuredClone({ rows, images });
-  status('正在儲存試排…');
+const states = new Map();
+const generations = new Map();
+const currentKey = () => (homeMode ? 'home' : 'album/' + active?.slug);
+function report(key, message, issue = '') {
+  const state = states.get(key);
+  if (state) Object.assign(state, { message, issue });
+  if (key !== currentKey()) return;
+  if (key === 'home') $('home-status').textContent = message;
+  else status(message);
+  $('sync-tools').hidden = !issue;
+  $('sync-detail').textContent =
+    issue === 'conflict' ? '兩份試排有差異，請選擇要接著編輯的版本。' : message;
+  $('retry-sync').hidden = issue === 'conflict';
+  $('use-local').hidden = $('use-remote').hidden = issue !== 'conflict';
+}
+function cache(key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('layouts', 'readwrite');
+    tx.objectStore('layouts').put(value, 'cloud/' + key);
+    tx.oncomplete = resolve;
+    tx.onabort = () => reject(tx.error);
+  });
+}
+async function prepare(key, legacy) {
+  const local = await read('cloud/' + key);
+  const remote = await readLayout(key);
+  const state = { revision: remote.revision, record: remote.document, dirty: false };
+  if (local?.dirty || (!local && legacy)) {
+    Object.assign(state, {
+      record: local?.record || legacy,
+      revision: local?.revision || 0,
+      dirty: true,
+    });
+  }
+  states.set(key, state);
+  if (state.dirty && state.revision !== remote.revision) state.issue = 'conflict';
+  return state;
+}
+function queueSave(key, record) {
+  const state = states.get(key);
+  const generation = (generations.get(key) || 0) + 1;
+  generations.set(key, generation);
+  state.record = record;
+  state.dirty = true;
+  report(
+    key,
+    state.issue === 'conflict' ? '已保留本機修改，雲端另有新版。' : '正在同步試排…',
+    state.issue === 'conflict' ? 'conflict' : '',
+  );
   save = save
-    .then(
-      () =>
-        new Promise((resolve, reject) => {
-          const tx = db.transaction('layouts', 'readwrite');
-          tx.objectStore('layouts').put(record, key);
-          tx.oncomplete = resolve;
-          tx.onabort = () => reject(tx.error);
-        }),
-    )
-    .then(() => {
-      if (recordKey() === key) status('試排已存於本機 · 來源版本 ' + revision);
+    .then(async () => {
+      if (generations.get(key) !== generation) return;
+      const snapshot = () => ({ revision: state.revision, record, dirty: state.dirty });
+      await cache(key, snapshot());
+      if (state.issue === 'conflict') return;
+      try {
+        const saved = await saveLayout(key, state.revision, record);
+        state.revision = saved.revision;
+        state.dirty = generations.get(key) !== generation;
+        await cache(key, snapshot());
+        if (!state.dirty) report(key, '試排已存到雲端 · 版本 ' + saved.revision);
+      } catch (error) {
+        report(
+          key,
+          error.status === 409 ? '雲端已有其他裝置的修改。' : '已保留本機修改。' + error.message,
+          error.status === 409 ? 'conflict' : 'retry',
+        );
+      }
     })
-    .catch(() => status('本機儲存失敗，請先保留此分頁。'));
+    .catch(() => report(key, '無法儲存本機副本，請保留分頁並重試。', 'retry'));
+}
+function ready(key, state) {
+  if (state.dirty) queueSave(key, state.record);
+  else
+    report(
+      key,
+      state.revision ? '已載入雲端試排 · 版本 ' + state.revision : '已載入正式草稿副本，可開始試排。',
+    );
+}
+function persist() {
+  queueSave('album/' + active.slug, structuredClone({ rows, images }));
 }
 function change(fn) {
   history.push(structuredClone(rows));
@@ -66,11 +129,26 @@ function pathURL(path) {
   return urls.get(path) || source(path);
 }
 async function pick(slug) {
+  $('desk').inert = true;
+  try {
+    await loadAlbum(slug);
+  } finally {
+    $('desk').inert = false;
+    if (active) $('albums').value = active.slug;
+  }
+}
+async function loadAlbum(slug) {
   const turn = ++switching;
   await save;
   const a = albums.find((item) => item.slug === slug);
   if (!a) return;
-  const saved = await read(revision + '/' + slug);
+  const key = 'album/' + slug;
+  const state = await prepare(key, await read(revision + '/' + slug));
+  const saved = state.record;
+  for (const row of saved?.rows || [])
+    for (const p of row.photos || [])
+      if (p.image.startsWith('uploads/') && !urls.has(p.image))
+        urls.set(p.image, URL.createObjectURL(await getImage(p.image)));
   if (turn !== switching) return;
   active = a;
   rows = saved?.rows || sequence(a);
@@ -86,7 +164,7 @@ async function pick(slug) {
   $('albums').value = slug;
   $('album-title').textContent = a.title;
   draw();
-  status(saved ? '已還原此裝置試排' : '已載入雲端版本 ' + revision + ' 的副本');
+  ready(key, state);
 }
 function draw() {
   $('desk').classList.toggle('reading', reading);
@@ -289,7 +367,9 @@ async function openStudio(credential) {
     revision = remote.revision;
     albums = remote.data.albums;
     site = remote.data.site;
-    home = (await read('home/' + revision)) || {};
+    const homeState = await prepare('home', await read('home/' + revision));
+    home = structuredClone(homeState.record || {});
+    ready('home', homeState);
     for (const [key, blob] of remote.assets) urls.set(key, URL.createObjectURL(blob));
     $('albums').replaceChildren(...albums.map((a) => new Option(a.title, a.slug)));
     if (albums.length) await pick((albums.find(original) || albums[0]).slug);
@@ -376,19 +456,7 @@ function editHome() {
       .join('');
   const saveHome = () => {
     drawHome();
-    const value = structuredClone(home);
-    save = save
-      .then(
-        () =>
-          new Promise((resolve, reject) => {
-            const tx = db.transaction('layouts', 'readwrite');
-            tx.objectStore('layouts').put(value, 'home/' + revision);
-            tx.oncomplete = resolve;
-            tx.onabort = () => reject(tx.error);
-          }),
-      )
-      .then(() => ($('home-status').textContent = '首頁試排已存於本機'))
-      .catch(() => ($('home-status').textContent = '儲存失敗，請保留此分頁'));
+    queueSave('home', structuredClone(home));
   };
   $('home-series').value = current.featuredSlug || '';
   $('home-series').onchange = (e) => {
@@ -411,10 +479,58 @@ $('mode').onclick = () => {
   $('read').hidden = $('undo').hidden = homeMode;
   $('mode-title').textContent = homeMode ? '首頁編排' : '相簿編排';
   $('mode').textContent = homeMode ? '編輯相簿' : '編輯首頁';
+  const current = states.get(currentKey());
+  if (current) report(currentKey(), current.message || '可開始試排。', current.issue);
   if (homeMode) drawHome();
   else draw();
 };
 $('home-edit').onclick = editHome;
 $('inspect').addEventListener('close', () => {
   for (const id of ['up', 'down', 'remove']) $(id).hidden = false;
+});
+
+$('retry-sync').onclick = () => {
+  const key = currentKey();
+  queueSave(key, states.get(key).record);
+};
+async function resolveConflict(local) {
+  const key = currentKey(),
+    state = states.get(key);
+  if (
+    !confirm(
+      local ? '要用這台裝置的試排取代此項目的雲端版本嗎？' : '要用雲端版本取代此項目的本機試排嗎？',
+    )
+  )
+    return;
+  try {
+    await save;
+    const remote = await readLayout(key);
+    if (local) {
+      state.revision = remote.revision;
+      state.issue = '';
+      queueSave(key, state.record);
+    } else {
+      await cache(key, { revision: remote.revision, record: remote.document, dirty: false });
+      if (key === 'home') {
+        home = structuredClone(remote.document || {});
+        states.set(key, { revision: remote.revision, record: home });
+        drawHome();
+        report(key, '已載入雲端試排 · 版本 ' + remote.revision);
+      } else await pick(active.slug);
+    }
+  } catch {
+    report(key, '暫時無法連線，請稍後再試。', 'conflict');
+  }
+}
+$('use-local').onclick = () => resolveConflict(true);
+$('use-remote').onclick = () => resolveConflict(false);
+window.addEventListener('online', () => {
+  for (const [key, state] of states) if (state.issue === 'retry') queueSave(key, state.record);
+});
+
+window.addEventListener('beforeunload', (event) => {
+  if ([...states.values()].some((state) => state.dirty)) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
 });
