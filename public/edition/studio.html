@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>FRAME · 試排工作室</title>
+    <link rel="stylesheet" href="../assets/gallery.css" />
+    <link rel="stylesheet" href="edition.css" />
+  </head>
+  <body class="studio">
+    <header class="mast">
+      <a class="word" href="./">FRAME</a>
+      <nav><a href="./">前台預覽 ↗</a><button id="logout" hidden>登出</button></nav>
+    </header>
+    <section id="gate">
+      <small class="folio">FRAME / STUDIO</small>
+      <h1>試排工作室</h1>
+      <p>用管理者 Google 帳號開啟雲端草稿副本。試排只儲存在這台裝置。</p>
+      <div id="signin"></div>
+      <p id="login-status" role="status"></p>
+    </section>
+    <main id="desk" hidden>
+      <header class="deskhead">
+        <div>
+          <small class="folio">FRAME / STUDIO</small>
+          <h1 id="mode-title">相簿編排</h1>
+        </div>
+        <div class="desk-actions">
+          <button id="mode">編輯首頁</button><button id="undo" disabled>復原</button
+          ><button id="read">閱讀預覽</button>
+        </div>
+      </header>
+      <div id="home-desk" hidden>
+        <div id="home-canvas"></div>
+        <div class="about">
+          <h2>關於攝影師</h2>
+          <p id="home-about"></p>
+        </div>
+        <button id="home-edit" class="ink">調整首頁內容</button>
+        <p id="home-status" role="status"></p>
+      </div>
+      <div class="deskgrid" id="album-desk">
+        <aside class="rail">
+          <label>目前相簿<select id="albums"></select></label>
+          <p id="sync" role="status"></p>
+          <hr />
+          <strong>插入區塊</strong>
+          <div class="tools">
+            <button id="add-photo">＋ 照片</button><button id="add-text">＋ 文字</button
+            ><button id="add-line">＋ 分隔線</button>
+          </div>
+          <input id="files" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden />
+          <p>點選畫布上的照片或文字即可編輯。新增內容會接在選取區塊後面。</p>
+        </aside>
+        <section class="paper">
+          <h2 id="album-title"></h2>
+          <div id="canvas"></div>
+        </section>
+      </div>
+    </main>
+    <dialog id="inspect">
+      <form method="dialog">
+        <header>
+          <h2 id="inspect-title">編輯區塊</h2>
+          <button value="close" aria-label="關閉">✕</button>
+        </header>
+        <div id="fields"></div>
+        <footer>
+          <button type="button" id="up">前移</button><button type="button" id="down">後移</button
+          ><button type="button" id="remove">移除區塊</button
+          ><button value="close" class="ink">完成</button>
+        </footer>
+      </form>
+    </dialog>
+    <script type="module" src="studio.mjs"></script>
+  </body>
+</html>
